@@ -91,30 +91,59 @@ class TestDocRelease(unittest.TestCase):
 
 
 class TestReleaseDocumentationWorkflow(unittest.TestCase):
-    def test_build_and_publish_are_gated_by_new_release(self):
-        workflow = yaml.safe_load(
-            (ROOT / ".github/workflows/build_release_docs.yml").read_text(
+    def test_each_project_has_a_separate_queued_workflow(self):
+        workflows = {
+            "doc_onnx_light.yml": "onnx-light",
+            "doc_onnx_light_cpu.yml": "onnx-light-cpu",
+            "doc_yet_another_onnx_builder.yml": "yet-another-onnx-builder",
+        }
+        for filename, project in workflows.items():
+            with self.subTest(project=project):
+                workflow = yaml.safe_load(
+                    (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8")
+                )
+                self.assertEqual(workflow["name"], f"DOC: {project}")
+                triggers = workflow.get("on", workflow.get(True))
+                self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
+                self.assertEqual(triggers["schedule"], [{"cron": "0 6 * * 1"}])
+                self.assertEqual(
+                    workflow["concurrency"],
+                    {"group": "documentation-releases", "queue": "max"},
+                )
+                self.assertEqual(
+                    workflow["permissions"], {"contents": "write", "pages": "write"}
+                )
+                job = workflow["jobs"]["documentation"]
+                self.assertEqual(job["name"], f"DOC: {project}")
+                site, action = job["steps"]
+                self.assertEqual(
+                    site["with"]["ref"],
+                    "${{ github.event.repository.default_branch }}",
+                )
+                self.assertFalse(site["with"]["persist-credentials"])
+                self.assertEqual(action["uses"], "./.github/actions/build-release-docs")
+                self.assertEqual(action["with"]["project"], project)
+
+    def test_build_is_gated_but_pages_can_recover_without_a_new_release(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
                 encoding="utf-8"
             )
         )
-        triggers = workflow.get("on", workflow.get(True))
-        self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
-        self.assertEqual(triggers["schedule"], [{"cron": "0 6 * * 1"}])
-        job = workflow["jobs"]["documentation"]
-        self.assertEqual(job["strategy"]["matrix"]["project"], list(doc_release.PROJECTS))
-        self.assertEqual(job["strategy"]["max-parallel"], 1)
-        steps = job["steps"]
-        site = next(step for step in steps if step["name"] == "Checkout site")
-        self.assertEqual(site["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        steps = action["runs"]["steps"]
         check = next(i for i, step in enumerate(steps) if step.get("id") == "release")
-        for step in steps[check + 1:]:
+        for step in steps[check + 1:-1]:
             with self.subTest(step=step["name"]):
                 self.assertIn("steps.release.outputs.update == 'true'", step["if"])
         checkout = next(step for step in steps if step["name"] == "Checkout released project")
         self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
-        publish = steps[-1]["run"]
+        publish = steps[-2]["run"]
         self.assertLess(publish.index("rsync "), publish.index("doc_release.py record"))
         self.assertLess(publish.index("doc_release.py record"), publish.index("git push"))
+        self.assertIn("git pull --rebase", publish)
+        self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
+        self.assertNotIn("if", steps[-1])
+        self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
 
 
 if __name__ == "__main__":

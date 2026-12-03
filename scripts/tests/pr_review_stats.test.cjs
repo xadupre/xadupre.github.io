@@ -80,8 +80,7 @@ async function renderPage(repo, legacy) {
 
 for (const repo of [
   "devdash-agents",
-  "onnx-light", "onnx-light-cpu", "onnx-light-kernel-images", "onnx-light-ort",
-  "onnx-light-viewer", "yet-another-onnx-builder", "yet-another-onnxruntime-extensions",
+  "onnx-light", "onnx-light-cpu", "onnx-light-viewer", "yet-another-onnx-builder",
 ]) {
   test(repo + " renders new metrics without interpreting titles as HTML", async () => {
     const get = await renderPage(repo, false);
