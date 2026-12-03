@@ -1,0 +1,298 @@
+.. _op_ai_onnx_ScatterND:
+
+ScatterND
+=========
+
+- **Domain**: ``ai.onnx``
+- **Since version**: 29
+
+ScatterND takes ``data`` of rank r >= 1, ``indices`` of rank q >= 1, and ``updates``.
+Let k = indices.shape[-1], with 0 <= k <= r. Each k-tuple indexes the first k
+dimensions of ``data`` and addresses the remaining slice. An empty tuple addresses
+the whole tensor. ``updates`` has shape indices.shape[:-1] + data.shape[k:].
+Each index must be in [-s, s-1] for its dimension of size s.
+
+The output is a copy of ``data``. With reduction "none", updates replace their
+targets and must not address the same location. Other reductions combine the
+original value once with all updates addressing the same element; untouched
+values are preserved. Supported reductions are "add", "mul", "max", "min",
+and "mean".
+
+Opset 29 adds support for int32 indices and the mean reduction. Mean supports
+integer and floating-point tensors, not boolean, string, or complex tensors.
+Integer means round toward negative infinity. A NaN or infinities of both signs
+produce NaN; otherwise an infinity determines the result.
+
+**Inputs**
+
+- **data** (*T*): Tensor of rank r >= 1.
+- **indices** (*Tind*): Tensor of rank q >= 1.
+- **updates** (*T*): Tensor of rank q + r - indices_shape[-1] - 1.
+
+**Outputs**
+
+- **output** (*T*): Tensor of rank r >= 1.
+
+**Attributes**
+
+- **reduction** (*string*): Type of reduction to apply: none (default), add, mul, max, min, mean. 'none': no reduction applied. 'add': reduction using the addition operation. 'mul': reduction using the multiplication operation. 'max': reduction using the maximum operation. 'min': reduction using the minimum operation. 'mean': arithmetic mean of all contributions to each output element.
+
+**Type Constraints**
+
+- **T**: Constrain input and output types to any tensor type.
+  Allowed types: tensor(bfloat16), tensor(bool), tensor(complex128), tensor(complex64), tensor(double), tensor(float), tensor(float16), tensor(int16), tensor(int32), tensor(int64), tensor(int8), tensor(string), tensor(uint16), tensor(uint32), tensor(uint64), tensor(uint8).
+- **Tind**: Constrain indices to int32 or int64 tensors.
+  Allowed types: tensor(int32), tensor(int64).
+
+Examples
+--------
+
+**test_cc_scatternd_batched_token_add_int32_indices**
+
+.. code-block:: text
+
+    Node:
+      ScatterND(data, indices, updates) -> (y)
+      Attributes:
+        reduction = "add"
+
+.. code-block:: text
+
+    Inputs:
+      data: shape=(2, 3, 2), dtype=float32
+        [[[0., 0.],
+          [0., 0.],
+          [0., 0.]],
+        
+         [[0., 0.],
+          [0., 0.],
+          [0., 0.]]]
+      indices: shape=(4, 2), dtype=int32
+        [[ 0,  1],
+         [ 1,  0],
+         [ 0,  1],
+         [ 1, -1]]
+      updates: shape=(4, 2), dtype=float32
+        [[1., 2.],
+         [3., 4.],
+         [5., 6.],
+         [7., 8.]]
+
+    Outputs:
+      y: shape=(2, 3, 2), dtype=float32
+        [[[0., 0.],
+          [6., 8.],
+          [0., 0.]],
+        
+         [[3., 4.],
+          [0., 0.],
+          [7., 8.]]]
+
+**test_cc_scatternd_mean**
+
+.. code-block:: text
+
+    Node:
+      ScatterND(data, indices, updates) -> (y)
+      Attributes:
+        reduction = "mean"
+
+.. code-block:: text
+
+    Inputs:
+      data: shape=(3, 2), dtype=float32
+        [[-2.,  8.],
+         [ 9., 10.],
+         [11., 12.]]
+      indices: shape=(3, 1), dtype=int64
+        [[ 0],
+         [-3],
+         [ 1]]
+      updates: shape=(3, 2), dtype=float32
+        [[-3.,  5.],
+         [-3.,  5.],
+         [ 5.,  8.]]
+
+    Outputs:
+      y: shape=(3, 2), dtype=float32
+        [[-2.6666667,  6.       ],
+         [ 7.       ,  9.       ],
+         [11.       , 12.       ]]
+
+**test_cc_scatternd_mean_integer**
+
+.. code-block:: text
+
+    Node:
+      ScatterND(data, indices, updates) -> (y)
+      Attributes:
+        reduction = "mean"
+
+.. code-block:: text
+
+    Inputs:
+      data: shape=(3,), dtype=int64
+        [-2,  8,  9]
+      indices: shape=(3, 1), dtype=int32
+        [[ 0],
+         [-3],
+         [ 1]]
+      updates: shape=(3,), dtype=int64
+        [-3, -3,  5]
+
+    Outputs:
+      y: shape=(3,), dtype=int64
+        [-3,  6,  9]
+
+**test_cc_scatternd_mean_whole_tensor**
+
+.. code-block:: text
+
+    Node:
+      ScatterND(data, indices, updates) -> (y)
+      Attributes:
+        reduction = "mean"
+
+.. code-block:: text
+
+    Inputs:
+      data: shape=(2,), dtype=float32
+        [1., 2.]
+      indices: shape=(2, 0), dtype=int64
+        []
+      updates: shape=(2, 2), dtype=float32
+        [[3., 4.],
+         [5., 6.]]
+
+    Outputs:
+      y: shape=(2,), dtype=float32
+        [3., 4.]
+
+Differences with previous version (18)
+--------------------------------------
+
+**SchemaDiff**: ``ScatterND`` (domain ``'ai.onnx'``)
+
+* old version: 18
+* new version: 29
+* breaking: **yes**
+
+**Breaking reasons:**
+
+* input 'indices' (changed): type_str changed 'tensor(int64)' -> 'Tind'
+
+**Inputs:**
+
+* [BREAKING] changed 'indices': type_str changed 'tensor(int64)' -> 'Tind'
+
+**Type constraints:**
+
+* added 'Tind': added types: ['tensor(int32)', 'tensor(int64)']
+
+**Documentation:**
+
+* line similarity: 0.06 (+14/-73 lines)
+
+.. code-block:: diff
+
+    --- ScatterND v18
+    +++ ScatterND v29
+    @@ -1,76 +1,17 @@
+     
+    -ScatterND takes three inputs `data` tensor of rank r >= 1, `indices` tensor of rank q >= 1,
+    -and `updates` tensor of rank q + r - indices.shape[-1] - 1. The output of the operation
+    -is produced by creating a copy of the input `data`, and then updating its value to values
+    -specified by `updates` at specific index positions specified by `indices`. Its output shape
+    -is the same as the shape of `data`.
+    +ScatterND takes `data` of rank r >= 1, `indices` of rank q >= 1, and `updates`.
+    +Let k = indices.shape[-1], with 0 <= k <= r. Each k-tuple indexes the first k
+    +dimensions of `data` and addresses the remaining slice. An empty tuple addresses
+    +the whole tensor. `updates` has shape indices.shape[:-1] + data.shape[k:].
+    +Each index must be in [-s, s-1] for its dimension of size s.
+     
+    -`indices` is an integer tensor. Let k denote indices.shape[-1], the last dimension in the shape of `indices`.
+    -`indices` is treated as a (q-1)-dimensional tensor of k-tuples, where each k-tuple is a partial-index into `data`.
+    -Hence, k can be a value at most the rank of `data`. When k equals rank(data), each update entry specifies an
+    -update to a single element of the tensor. When k is less than rank(data) each update entry specifies an
+    -update to a slice of the tensor. Index values are allowed to be negative, as per the usual
+    -convention for counting backwards from the end, but are expected in the valid range.
+    +The output is a copy of `data`. With reduction "none", updates replace their
+    +targets and must not address the same location. Other reductions combine the
+    +original value once with all updates addressing the same element; untouched
+    +values are preserved. Supported reductions are "add", "mul", "max", "min",
+    +and "mean".
+     
+    -`updates` is treated as a (q-1)-dimensional tensor of replacement-slice-values. Thus, the
+    -first (q-1) dimensions of updates.shape must match the first (q-1) dimensions of indices.shape.
+    -The remaining dimensions of `updates` correspond to the dimensions of the
+    -replacement-slice-values. Each replacement-slice-value is a (r-k) dimensional tensor,
+    -corresponding to the trailing (r-k) dimensions of `data`.  Thus, the shape of `updates`
+    -must equal indices.shape[0:q-1] ++ data.shape[k:r], where ++ denotes the concatenation
+    -of shapes.
+    -
+    -The `output` is calculated via the following equation:
+    -
+    -```
+    -output = np.copy(data)
+    -update_indices = indices.shape[:-1]
+    -for idx in np.ndindex(update_indices):
+    -    output[tuple(indices[idx])] = updates[idx]
+    -```
+    -
+    -The order of iteration in the above loop is not specified.
+    -In particular, indices should not have duplicate entries: that is, if idx1 != idx2, then indices[idx1] != indices[idx2].
+    -This ensures that the output value does not depend on the iteration order.
+    -
+    -`reduction` allows specification of an optional reduction operation, which is applied to all values in `updates`
+    -tensor into `output` at the specified `indices`.
+    -In cases where `reduction` is set to "none", indices should not have duplicate entries: that is, if idx1 != idx2,
+    -then indices[idx1] != indices[idx2]. This ensures that the output value does not depend on the iteration order.
+    -When `reduction` is set to some reduction function `f`, `output` is calculated as follows:
+    -
+    -```
+    -output = np.copy(data)
+    -update_indices = indices.shape[:-1]
+    -for idx in np.ndindex(update_indices):
+    -    output[tuple(indices[idx])] = f(output[tuple(indices[idx])], updates[idx])
+    -```
+    -
+    -where the `f` is `+`, `*`, `max` or `min` as specified.
+    -
+    -This operator is the inverse of GatherND.
+    -
+    -(Opset 18 change): Adds max/min to the set of allowed reduction ops.
+    -
+    -Example 1:
+    -```
+    -data    = [1, 2, 3, 4, 5, 6, 7, 8]
+    -indices = [[4], [3], [1], [7]]
+    -updates = [9, 10, 11, 12]
+    -output  = [1, 11, 3, 10, 9, 6, 7, 12]
+    -```
+    -
+    -Example 2:
+    -```
+    -data    = [[[1, 2, 3, 4], [5, 6, 7, 8], [8, 7, 6, 5], [4, 3, 2, 1]],
+    -            [[1, 2, 3, 4], [5, 6, 7, 8], [8, 7, 6, 5], [4, 3, 2, 1]],
+    -            [[8, 7, 6, 5], [4, 3, 2, 1], [1, 2, 3, 4], [5, 6, 7, 8]],
+    -            [[8, 7, 6, 5], [4, 3, 2, 1], [1, 2, 3, 4], [5, 6, 7, 8]]]
+    -indices = [[0], [2]]
+    -updates = [[[5, 5, 5, 5], [6, 6, 6, 6], [7, 7, 7, 7], [8, 8, 8, 8]],
+    -            [[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4]]]
+    -output  = [[[5, 5, 5, 5], [6, 6, 6, 6], [7, 7, 7, 7], [8, 8, 8, 8]],
+    -            [[1, 2, 3, 4], [5, 6, 7, 8], [8, 7, 6, 5], [4, 3, 2, 1]],
+    -            [[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4]],
+    -            [[8, 7, 6, 5], [4, 3, 2, 1], [1, 2, 3, 4], [5, 6, 7, 8]]]
+    -```
+    +Opset 29 adds support for int32 indices and the mean reduction. Mean supports
+    +integer and floating-point tensors, not boolean, string, or complex tensors.
+    +Integer means round toward negative infinity. A NaN or infinities of both signs
+    +produce NaN; otherwise an infinity determines the result.
+
+Version History
+---------------
+
+- :doc:`Version 18 <ScatterND-18>`
+- :doc:`Version 16 <ScatterND-16>`
+- :doc:`Version 13 <ScatterND-13>`
+- :doc:`Version 11 <ScatterND-11>`

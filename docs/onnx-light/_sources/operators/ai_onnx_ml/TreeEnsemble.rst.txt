@@ -1,0 +1,461 @@
+.. _op_ai_onnx_ml_TreeEnsemble:
+
+TreeEnsemble
+============
+
+- **Domain**: ``ai.onnx.ml``
+- **Since version**: 5
+
+Tree Ensemble operator.  Returns the regressed values for each input in a batch.
+Inputs have dimensions ``[N, F]`` where ``N`` is the input batch size and ``F`` is the number of input features.
+Outputs have dimensions ``[N, num_targets]`` where ``N`` is the batch size and ``num_targets`` is the number of targets, which is a configurable attribute.
+
+The encoding of this attribute is split along interior nodes and the leaves of the trees. Notably, attributes with the prefix ``nodes_*`` are associated with interior nodes, and attributes with the prefix ``leaf_*`` are associated with leaves.
+The attributes ``nodes_*`` must all have the same length and encode a sequence of tuples, as defined by taking all the ``nodes_*`` fields at a given position.
+
+All fields prefixed with ``leaf_*`` represent tree leaves, and similarly define tuples of leaves and must have identical length.
+
+This operator can be used to implement both the previous ``TreeEnsembleRegressor`` and ``TreeEnsembleClassifier`` nodes.
+The ``TreeEnsembleRegressor`` node maps directly to this node and requires changing how the nodes are represented.
+The ``TreeEnsembleClassifier`` node can be implemented by adding a ``ArgMax`` node after this node to determine the top class.
+To encode class labels, a ``LabelEncoder`` or ``GatherND`` operator may be used.
+
+**Inputs**
+
+- **X** (*T*): Input of shape [Batch Size, Number of Features]
+
+**Outputs**
+
+- **Y** (*T*): Output of shape [Batch Size, Number of targets]
+
+**Attributes**
+
+- **aggregate_function** (*int*): Defines how to aggregate leaf values within a target.
+- **leaf_targetids** (*int[]*): The index of the target that this leaf contributes to.
+- **leaf_weights** (*tensor*): The weight for each leaf.
+- **membership_values** (*tensor*): Members to test membership of for each set membership node.
+- **n_targets** (*int*): The total number of targets.
+- **nodes_falseleafs** (*int[]*): 1 if false branch is leaf for each node and 0 if an interior node.
+- **nodes_falsenodeids** (*int[]*): If nodes_falseleafs is false at an entry, this represents the position of the false branch node.
+- **nodes_featureids** (*int[]*): Feature id for each node.
+- **nodes_hitrates** (*tensor*): Popularity of each node, used for performance and may be omitted.
+- **nodes_missing_value_tracks_true** (*int[]*): For each node, define whether to follow the true branch in the presence of a NaN input feature.
+- **nodes_modes** (*tensor*): The comparison operation performed by the node.
+- **nodes_splits** (*tensor*): Thresholds to do the splitting on for each node with mode that is not 'BRANCH_MEMBER'.
+- **nodes_trueleafs** (*int[]*): 1 if true branch is leaf for each node and 0 an interior node.
+- **nodes_truenodeids** (*int[]*): If nodes_trueleafs is false at an entry, this represents the position of the true branch node.
+- **post_transform** (*int*): Indicates the transform to apply to the score.
+- **tree_roots** (*int[]*): Index into nodes\* for the root of each tree.
+
+**Type Constraints**
+
+- **T**: The input type must be a tensor of a numeric type.
+  Allowed types: tensor(double), tensor(float), tensor(float16).
+
+Examples
+--------
+
+**test_ai_onnx_ml_tree_ensemble_leaf_like**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        n_targets = 1
+        aggregate_function = 1
+        post_transform = 0
+        tree_roots = [0, 2]
+        nodes_modes = <tensor>
+        nodes_featureids = [0, 1, 0, 1, 2]
+        nodes_splits = <tensor>
+        nodes_truenodeids = [1, 0, 3, 4, 5]
+        nodes_trueleafs = [0, 1, 1, 1, 1]
+        nodes_falsenodeids = [2, 1, 3, 4, 6]
+        nodes_falseleafs = [1, 1, 0, 0, 1]
+        leaf_targetids = [0, 0, 0, 0, 0, 0, 0]
+        leaf_weights = <tensor>
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(1, 3), dtype=float64
+        [[7., 7., 4.]]
+
+    Outputs:
+      Y: shape=(1, 1), dtype=float64
+        [[16.]]
+
+**test_ai_onnx_ml_tree_ensemble_set_membership**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        n_targets = 4
+        aggregate_function = 1
+        post_transform = 0
+        tree_roots = [0]
+        nodes_modes = <tensor>
+        nodes_featureids = [0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_truenodeids = [1, 0, 1]
+        nodes_trueleafs = [0, 1, 1]
+        nodes_falsenodeids = [2, 2, 3]
+        nodes_falseleafs = [1, 0, 1]
+        leaf_targetids = [0, 1, 2, 3]
+        leaf_weights = <tensor>
+        membership_values = <tensor>
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(6, 1), dtype=float32
+        [[ 1.2 ],
+         [ 3.4 ],
+         [-0.12],
+         [  nan],
+         [12.  ],
+         [ 7.  ]]
+
+    Outputs:
+      Y: shape=(6, 4), dtype=float32
+        [[   1.,    0.,    0.,    0.],
+         [   0.,    0.,    0.,  100.],
+         [   0.,    0.,    0.,  100.],
+         [   0.,    0., 1000.,    0.],
+         [   0.,    0., 1000.,    0.],
+         [   0.,   10.,    0.,    0.]]
+
+**test_ai_onnx_ml_tree_ensemble_single_tree**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        n_targets = 2
+        aggregate_function = 1
+        post_transform = 0
+        tree_roots = [0]
+        nodes_modes = <tensor>
+        nodes_featureids = [0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_truenodeids = [1, 0, 1]
+        nodes_trueleafs = [0, 1, 1]
+        nodes_falsenodeids = [2, 2, 3]
+        nodes_falseleafs = [0, 1, 1]
+        leaf_targetids = [0, 1, 0, 1]
+        leaf_weights = <tensor>
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(3, 2), dtype=float64
+        [[ 1.2 ,  3.4 ],
+         [-0.12,  1.66],
+         [ 4.14,  1.77]]
+
+    Outputs:
+      Y: shape=(3, 2), dtype=float64
+        [[ 5.23,  0.  ],
+         [ 5.23,  0.  ],
+         [ 0.  , 12.12]]
+
+**test_cc_treeensemble_single_tree_float**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(x) -> (y)
+      Attributes:
+        nodes_featureids = [0]
+        nodes_truenodeids = [0]
+        nodes_falsenodeids = [1]
+        nodes_trueleafs = [1]
+        nodes_falseleafs = [1]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        leaf_targetids = [0, 0]
+        leaf_weights = <tensor>
+        tree_roots = [0]
+        n_targets = 1
+        aggregate_function = 1
+        post_transform = 0
+
+.. code-block:: text
+
+    Inputs:
+      x: shape=(2, 1), dtype=float32
+        [[0.],
+         [1.]]
+
+    Outputs:
+      y: shape=(2, 1), dtype=float32
+        [[1.],
+         [2.]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_1_double**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0]
+        nodes_featureids = [0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0]
+        nodes_falsenodeids = [1]
+        nodes_trueleafs = [1]
+        nodes_falseleafs = [1]
+        leaf_targetids = [0, 0]
+        leaf_weights = <tensor>
+        n_targets = 1
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float64
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 1), dtype=float64
+        [[1.],
+         [1.]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_1_float**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0]
+        nodes_featureids = [0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0]
+        nodes_falsenodeids = [1]
+        nodes_trueleafs = [1]
+        nodes_falseleafs = [1]
+        leaf_targetids = [0, 0]
+        leaf_weights = <tensor>
+        n_targets = 1
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float32
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 1), dtype=float32
+        [[1.],
+         [1.]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_2_double**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1]
+        nodes_featureids = [0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2]
+        nodes_falsenodeids = [1, 3]
+        nodes_trueleafs = [1, 1]
+        nodes_falseleafs = [1, 1]
+        leaf_targetids = [0, 0, 1, 1]
+        leaf_weights = <tensor>
+        n_targets = 2
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float64
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 2), dtype=float64
+        [[0.5, 0.5],
+         [0.5, 0.5]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_2_float**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1]
+        nodes_featureids = [0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2]
+        nodes_falsenodeids = [1, 3]
+        nodes_trueleafs = [1, 1]
+        nodes_falseleafs = [1, 1]
+        leaf_targetids = [0, 0, 1, 1]
+        leaf_weights = <tensor>
+        n_targets = 2
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float32
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 2), dtype=float32
+        [[0.5, 0.5],
+         [0.5, 0.5]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_3_double**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1, 2]
+        nodes_featureids = [0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2, 4]
+        nodes_falsenodeids = [1, 3, 5]
+        nodes_trueleafs = [1, 1, 1]
+        nodes_falseleafs = [1, 1, 1]
+        leaf_targetids = [0, 0, 1, 1, 2, 2]
+        leaf_weights = <tensor>
+        n_targets = 3
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float64
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 3), dtype=float64
+        [[0.33333333, 0.33333333, 0.33333333],
+         [0.33333333, 0.33333333, 0.33333333]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_3_float**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1, 2]
+        nodes_featureids = [0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2, 4]
+        nodes_falsenodeids = [1, 3, 5]
+        nodes_trueleafs = [1, 1, 1]
+        nodes_falseleafs = [1, 1, 1]
+        leaf_targetids = [0, 0, 1, 1, 2, 2]
+        leaf_weights = <tensor>
+        n_targets = 3
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float32
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 3), dtype=float32
+        [[0.33333334, 0.33333334, 0.33333334],
+         [0.33333334, 0.33333334, 0.33333334]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_5_double**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1, 2, 3, 4]
+        nodes_featureids = [0, 0, 0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2, 4, 6, 8]
+        nodes_falsenodeids = [1, 3, 5, 7, 9]
+        nodes_trueleafs = [1, 1, 1, 1, 1]
+        nodes_falseleafs = [1, 1, 1, 1, 1]
+        leaf_targetids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
+        leaf_weights = <tensor>
+        n_targets = 5
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float64
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 5), dtype=float64
+        [[0.2, 0.2, 0.2, 0.2, 0.2],
+         [0.2, 0.2, 0.2, 0.2, 0.2]]
+
+**test_cc_treeensemble_softmax_zero_sum_zero_5_float**
+
+.. code-block:: text
+
+    Node:
+      ai.onnx.ml.TreeEnsemble(X) -> (Y)
+      Attributes:
+        tree_roots = [0, 1, 2, 3, 4]
+        nodes_featureids = [0, 0, 0, 0, 0]
+        nodes_splits = <tensor>
+        nodes_modes = <tensor>
+        nodes_truenodeids = [0, 2, 4, 6, 8]
+        nodes_falsenodeids = [1, 3, 5, 7, 9]
+        nodes_trueleafs = [1, 1, 1, 1, 1]
+        nodes_falseleafs = [1, 1, 1, 1, 1]
+        leaf_targetids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
+        leaf_weights = <tensor>
+        n_targets = 5
+        aggregate_function = 1
+        post_transform = 3
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 1), dtype=float32
+        [[-1.],
+         [ 1.]]
+
+    Outputs:
+      Y: shape=(2, 5), dtype=float32
+        [[0.2, 0.2, 0.2, 0.2, 0.2],
+         [0.2, 0.2, 0.2, 0.2, 0.2]]

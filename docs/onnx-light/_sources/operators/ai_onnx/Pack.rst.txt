@@ -1,0 +1,204 @@
+.. _op_ai_onnx_Pack:
+
+Pack
+====
+
+- **Domain**: ``ai.onnx``
+- **Since version**: 29
+
+Packs UINT8 codes into UINT8 (default) or UINT32 words along ``axis`` (default -1).
+Input and output have the same rank, at least 1; axis must be in [-rank, rank-1].
+The ``output_type`` selects storage words of word_bits = 8 or 32 bits.
+Specify either ``bits`` in [1, 8], or both ``radix`` and ``group_size``;
+the two spellings are mutually exclusive. With ``bits``, each element of ``X``
+must be in [0, 2^bits - 1].
+
+When using ``bits``, an input axis dimension N becomes B = ceil(N \* bits / word_bits).
+Each fixed combination of indices in the other dimensions defines an
+independent sequence, called a row below; a rank-1 tensor has one row.
+
+Within each row, codes are packed in increasing axis index order, with
+the least significant bit of each code first. Number the bits of each code
+and storage word starting at 0 for the least significant bit. For code index
+``0 <= i < N`` and bit index ``0 <= k < bits``, bit ``k`` of input code ``i`` is stored
+at bit ``(i * bits + k) % word_bits`` of output word ``floor((i * bits + k) / word_bits)``.
+When a code spans a word boundary, its remaining higher-order bits occupy
+the low bits of the next word. Each row begins at bit 0 of a new word.
+Unused high bits in the final word of each row are zero. Bit positions
+are defined numerically, independently of host endianness; tensor raw data
+uses ONNX's little-endian serialization.
+
+All non-axis dimensions are preserved, including zero dimensions, and the
+same output shape rule applies when any non-axis dimension is zero.
+An input with ``N = 0`` produces an output with ``B = 0``.
+
+With default UINT8 storage, ``bits = 3`` packs ``[0, 1, 2, 3, 4, 5, 6, 7]`` into
+``[136, 198, 250]``. With ``bits = 5``, the rows ``[[1, 2, 3], [31, 0, 16]]``
+are packed into ``[[65, 12], [31, 64]]``.
+With UINT32 storage, ``bits = 5`` packs ``[1, 2, 3]`` into ``[3137]``.
+
+Grouped packing uses radix R in [2, 256] and positive group size G, with
+R^G <= 2^63 - 1. Each input value must be in [0, R - 1]. Divide each row
+into consecutive groups of G values; zero-pad the last group if incomplete.
+Group [x0, ..., x(G-1)] becomes the integer sum(xj \* R^j): the first digit
+is least significant. Each group index occupies W = ceil(log2(R^G)) bits.
+Pack these indices contiguously, least-significant bit first, with no
+word alignment between groups. The output axis dimension is
+ceil(ceil(N/G) \* W / word_bits). Unused final word bits are zero.
+R^G determines the precision of the integer arithmetic needed to form and
+decode group indices: indices range from 0 to R^G - 1 and require W value
+bits. Implementations must also accommodate intermediate values, including
+R^G if computed explicitly. Prefer (R, G) pairs that can be implemented
+using standard 32-bit or 64-bit integer arithmetic rather than requiring
+arbitrary-precision arithmetic. This specification's R^G bound permits
+exact signed 64-bit arithmetic for the base-radix group calculations.
+One commonly used choice is (R, G) = (3, 5), packing five ternary codes
+into one byte because 3^5 = 243.
+The original bits spelling is exactly (R, G) = (2^bits, 1).
+With UINT8 storage and R=3, G=5, [0, 1, 2, 0, 1] becomes [102], and [2, 2, 2, 2, 2]
+becomes [242]. Partial group [1, 2] becomes [7].
+Results for invalid inputs are unspecified; function decompositions need
+not diagnose out-of-range codes.
+
+**Inputs**
+
+- **X** (*T*): UINT8 tensor of rank at least 1, with codes below the selected radix.
+
+**Outputs**
+
+- **Y** (*TStorage*): Packed tensor preserving every dimension except axis, which becomes ceil(ceil(N / group_size) \* group_width / word_bits); bits implies group_size=1.
+
+**Attributes**
+
+- **axis** (*int*): Axis along which independent sequences are packed. Negative axes are supported.
+- **bits** (*int*): Number of bits per unsigned code. Mutually exclusive with radix/group_size.
+- **group_size** (*int*): Codes per group. Positive; radix^group_size must fit in positive INT64.
+- **output_type** (*int*): Packed storage type: TensorProto UINT8 (2) or UINT32 (12). Logical codes remain UINT8.
+- **radix** (*int*): Base of grouped codes, in [2, 256]. Requires group_size; excludes bits.
+
+**Type Constraints**
+
+- **T**: Unsigned byte tensors.
+  Allowed types: tensor(uint8).
+- **TStorage**: Unsigned storage word tensors.
+  Allowed types: tensor(uint32), tensor(uint8).
+
+Examples
+--------
+
+**test_pack_3bit**
+
+.. code-block:: text
+
+    Node:
+      Pack(X) -> (Y)
+      Attributes:
+        bits = 3
+        axis = -1
+        output_type = 2
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(8,), dtype=uint8
+        [0, 1, 2, 3, 4, 5, 6, 7]
+
+    Outputs:
+      Y: shape=(3,), dtype=uint8
+        [136, 198, 250]
+
+**test_pack_empty**
+
+.. code-block:: text
+
+    Node:
+      Pack(X) -> (Y)
+      Attributes:
+        bits = 3
+        axis = -1
+        output_type = 2
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 0), dtype=uint8
+        []
+
+    Outputs:
+      Y: shape=(2, 0), dtype=uint8
+        []
+
+**test_pack_rows_5bit**
+
+.. code-block:: text
+
+    Node:
+      Pack(X) -> (Y)
+      Attributes:
+        bits = 5
+        axis = -1
+        output_type = 2
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 3), dtype=uint8
+        [[ 1,  2,  3],
+         [31,  0, 16]]
+
+    Outputs:
+      Y: shape=(2, 2), dtype=uint8
+        [[65, 12],
+         [31, 64]]
+
+**test_pack_ternary**
+
+.. code-block:: text
+
+    Node:
+      Pack(X) -> (Y)
+      Attributes:
+        radix = 3
+        group_size = 5
+        axis = -1
+        output_type = 2
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(2, 5), dtype=uint8
+        [[0, 1, 2, 0, 1],
+         [2, 2, 2, 2, 2]]
+
+    Outputs:
+      Y: shape=(2, 1), dtype=uint8
+        [[102],
+         [242]]
+
+**test_pack_uint32_axis**
+
+.. code-block:: text
+
+    Node:
+      Pack(X) -> (Y)
+      Attributes:
+        bits = 5
+        axis = 0
+        output_type = 12
+
+.. code-block:: text
+
+    Inputs:
+      X: shape=(7, 2), dtype=uint8
+        [[31, 31],
+         [31, 31],
+         [31, 31],
+         [31, 31],
+         [31, 31],
+         [31, 31],
+         [31, 31]]
+
+    Outputs:
+      Y: shape=(2, 2), dtype=uint32
+        [[4294967295, 4294967295],
+         [         7,          7]]

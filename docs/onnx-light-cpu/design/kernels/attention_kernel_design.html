@@ -1,0 +1,1762 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Attention Kernel Design &#8212; onnx-light-cpu 0.2.9 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/v/dt/dt-2.3.5/datatables.min.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/byop.css?v=3ec7badb" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=14672bda"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=f281be69"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="https://cdn.datatables.net/v/dt/dt-2.3.5/datatables.min.js"></script>
+    <script src="../../_static/activate_datatables.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'design/kernels/attention_kernel_design';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../../_static/logo.svg"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="RotaryEmbedding" href="rotary_embedding_kernel_design.html" />
+    <link rel="prev" title="MatMul Kernel Design" href="matmul_kernel_design.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+    <meta name="docbuild:last-update" content="Nov 18, 2026"/>
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../getting_started.html">
+    Getting Started
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../index.html">
+    Design
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../byop.html">
+    ByOp
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../examples.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../next_steps/index.html">
+    Next Steps
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/xadupre/onnx-light-cpu" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../getting_started.html">
+    Getting Started
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../index.html">
+    Design
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../byop.html">
+    ByOp
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../examples.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../next_steps/index.html">
+    Next Steps
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/xadupre/onnx-light-cpu" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../registering_kernels.html">Registering kernels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../parallel_execution.html">Parallel kernel execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../kernel_selection.html">Kernel and implementation selection</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../benchmark_methodology.html">Benchmark Methodology</a></li>
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="index.html">Kernels</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="unary_kernel_design.html">Unary Kernel Design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="binary_kernel_design.html">Binary Kernel Design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="gemm_kernel_design.html">Gemm Kernel Design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="matmul_kernel_design.html">MatMul Kernel Design</a></li>
+<li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">Attention Kernel Design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rotary_embedding_kernel_design.html">RotaryEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="causal_conv_with_state_kernel_design.html">CausalConvWithState</a></li>
+</ul>
+</details></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Design</a></li>
+    
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Kernels</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Attention Kernel Design</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="attention-kernel-design">
+<h1>Attention Kernel Design<a class="headerlink" href="#attention-kernel-design" title="Link to this heading">#</a></h1>
+<p>The registered <code class="docutils literal notranslate"><span class="pre">Attention</span></code> kernel separates node configuration, concrete
+shape planning, and compute. It supports ONNX Attention opsets 23 and 24 for
+FLOAT, FLOAT16, and BFLOAT16.</p>
+<section id="descriptor-and-invocation-plan">
+<h2>Descriptor and invocation plan<a class="headerlink" href="#descriptor-and-invocation-plan" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">AttentionDescriptor</span></code> records attributes and optional input/output wiring,
+then validates opset rules, head counts, <code class="docutils literal notranslate"><span class="pre">qk_matmul_output_mode</span></code>, cache
+pairs, and <code class="docutils literal notranslate"><span class="pre">nonpad_kv_seqlen</span></code> availability. The registered adapter currently
+rebuilds this descriptor from the node on every invocation. Because the
+adapter does not receive the model’s opset directly, it infers opset 24 when a
+seventh input is present and opset 23 otherwise.</p>
+<p><code class="docutils literal notranslate"><span class="pre">AttentionPlan</span></code> is lightweight and rebuilt for each invocation because
+sequence lengths and strides may change:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>NodeProto ----------------&gt; AttentionDescriptor
+                                   |
+Q/K/V/mask/cache shapes ----------+
+                                   v
+                            AttentionPlan
+                            - layout and strides
+                            - head mapping
+                            - mask broadcasting
+                            - total KV length
+                                   |
+                      +------------+------------+
+                      |                         |
+                      v                         v
+               materialized path          streaming path
+</pre></div>
+</div>
+</section>
+<section id="layouts-and-semantics">
+<h2>Layouts and semantics<a class="headerlink" href="#layouts-and-semantics" title="Link to this heading">#</a></h2>
+<p>Rank-four tensors use <code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">H,</span> <span class="pre">L,</span> <span class="pre">D]</span></code>. Rank-three tensors use
+<code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">L,</span> <span class="pre">H</span> <span class="pre">*</span> <span class="pre">D]</span></code> and require explicit Q and KV head counts. MHA, GQA, and MQA
+share one plan; <code class="docutils literal notranslate"><span class="pre">group_size</span> <span class="pre">=</span> <span class="pre">q_num_heads</span> <span class="pre">/</span> <span class="pre">kv_num_heads</span></code> maps Q heads to K/V
+heads without physically repeating K or V.</p>
+<p>The plan supports boolean and FLOAT additive broadcast masks, bottom-right
+causal masking, <code class="docutils literal notranslate"><span class="pre">softcap</span></code>, tensor <code class="docutils literal notranslate"><span class="pre">past_key</span></code>/<code class="docutils literal notranslate"><span class="pre">past_value</span></code>, opset-24
+<code class="docutils literal notranslate"><span class="pre">nonpad_kv_seqlen</span></code>, optional <code class="docutils literal notranslate"><span class="pre">present</span></code> outputs, and all four
+<code class="docutils literal notranslate"><span class="pre">qk_matmul_output_mode</span></code> values. A V head dimension may differ from the Q/K
+head dimension.</p>
+<p>The registered adapter publishes <code class="docutils literal notranslate"><span class="pre">Y</span></code> and the requested optional outputs.
+<code class="docutils literal notranslate"><span class="pre">present_key</span></code> and <code class="docutils literal notranslate"><span class="pre">present_value</span></code> concatenate past and current state in
+the original storage type and always use rank-four layout.</p>
+</section>
+<section id="compute-paths">
+<h2>Compute paths<a class="headerlink" href="#compute-paths" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 38.0%" />
+<col style="width: 38.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Path</p></th>
+<th class="head"><p>Selection</p></th>
+<th class="head"><p>Storage</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Materialized</p></td>
+<td><p>Observable <code class="docutils literal notranslate"><span class="pre">qk_matmul_output</span></code> or explicit FP64 softmax; FLOAT also
+selects this path for <code class="docutils literal notranslate"><span class="pre">present</span></code> outputs.</p></td>
+<td><p>Retains a full KV score row, and the complete QK output when requested.
+Half-storage inputs and outputs use full FP32 conversion buffers.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tiled</p></td>
+<td><p>FLOAT/FLOAT16, no past state, at least 16 query rows and more than one
+key, when materialized dispatch is not required. AVX2/FMA also uses
+tiles for 8–15 rows with Q/K and V head dimensions in [16, 256]
+and finite V in the KV rows consumed by the query tile.</p></td>
+<td><p>Online softmax over bounded query/KV tiles with FP32 accumulation.</p></td>
+</tr>
+<tr class="row-even"><td><p>Streaming</p></td>
+<td><p>Short queries, tensor-cache inputs, and BFLOAT16, when materialized
+dispatch is not required.</p></td>
+<td><p>Visits KV blocks with online softmax and retains one score tile plus row
+accumulators instead of an <code class="docutils literal notranslate"><span class="pre">Lq</span> <span class="pre">x</span> <span class="pre">Lkv</span></code> matrix.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Single key</p></td>
+<td><p>Exactly one effective key, when materialized dispatch is not required.</p></td>
+<td><p>Copies the value directly, or writes zero for a masked row.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The streaming recurrence maintains a running maximum, denominator, and
+unnormalized output for each query row. Causal and padding frontiers skip
+entire unavailable blocks; an all-false boolean-mask block is skipped as well.
+Arbitrary additive masks remain fully evaluated.</p>
+</section>
+<section id="conversion-and-packing">
+<h2>Conversion and packing<a class="headerlink" href="#conversion-and-packing" title="Link to this heading">#</a></h2>
+<p>Tiled FP16 execution keeps Q/K in their original storage type. It converts V
+into a worker-local KV tile immediately before the value product, retains
+FP32 accumulation, and narrows the final query tile directly into Y.
+Rank-three Q/K/V rows are packed only when their sequence stride requires it;
+packing and output scatter are tile-local for both FP16 and FP32. There is no
+immutable-input cache: every invocation reads the current source tensors.</p>
+<p>FP16 streaming converts the current query row and the visited K/V blocks,
+including blocks spanning past and current state, rather than converting
+complete tensors. For short contexts, up to four score blocks are converted
+once per worker/head and reused across query rows within that invocation.
+Longer contexts retain one conversion block. BF16 streaming retains its
+FP32-accumulating codec path.
+Half-storage materialized execution deliberately retains its full conversion
+buffers for observable QK output and FP64 softmax.</p>
+<p>The benchmark’s memory model bounds active attention scratch per worker. It
+does not include vector allocator capacity retained from earlier calls or
+internal GEMM packing panels, and should not be interpreted as measured RSS.</p>
+</section>
+<section id="scheduling-precision-and-invariants">
+<h2>Scheduling, precision, and invariants<a class="headerlink" href="#scheduling-precision-and-invariants" title="Link to this heading">#</a></h2>
+<p>Outer batch/head/query-row ranges are submitted through the session executor.
+Prefill exposes many independent rows, while short-query and decode shapes
+avoid forced parallel overhead. FP16 and BF16 streaming paths accumulate in
+FP32 and narrow only the final output. Explicit FP64 softmax uses the
+materialized path rather than weakening its precision contract.</p>
+<p>Q, K, and V types must match, and cache tensors must match those types.
+Rank-three head counts must be positive, with the Q count divisible by the KV
+count. <code class="docutils literal notranslate"><span class="pre">nonpad_kv_seqlen</span></code> must be INT64. Invalid optional-input pairings and
+unsupported combinations fail explicitly. A fully masked query row produces
+zeros rather than NaN.</p>
+</section>
+<section id="execution-telemetry">
+<h2>Execution telemetry<a class="headerlink" href="#execution-telemetry" title="Link to this heading">#</a></h2>
+<p>Enable <code class="docutils literal notranslate"><span class="pre">set_kernel_usage_recording(session,</span> <span class="pre">True)</span></code> and inspect
+<code class="docutils literal notranslate"><span class="pre">used_kernel_paths(session)</span></code> to distinguish <code class="docutils literal notranslate"><span class="pre">Attention.tiled</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Attention.streaming</span></code>, <code class="docutils literal notranslate"><span class="pre">Attention.materialized</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">Attention.single_key</span></code>. Additional <code class="docutils literal notranslate"><span class="pre">Attention.conversion.*</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Attention.packing.*</span></code>, and <code class="docutils literal notranslate"><span class="pre">Attention.output.*</span></code> records describe the
+selected storage decisions. The ordinary <code class="docutils literal notranslate"><span class="pre">used_kernel_names(session)</span></code>
+inventory still reports only <code class="docutils literal notranslate"><span class="pre">onnx_light_cpu::Attention</span></code>.
+<code class="docutils literal notranslate"><span class="pre">Attention.output.tile</span></code> describes the final row/tile write granularity,
+not the presence of an extra Y buffer: contiguous FP32 single-block products
+can write directly into Y. The conversion and packing records describe
+explicit attention scratch, not internal GEMM panels.
+BF16 streaming reports <code class="docutils literal notranslate"><span class="pre">Attention.conversion.element</span></code> for its scalar codec
+and FP32 query-row cache rather than claiming conversion-free execution.</p>
+<p><code class="docutils literal notranslate"><span class="pre">tools/benchmark_attention_parity.py</span></code> retains these records alongside raw
+alternating CPU/ONNX Runtime samples. Recording is disabled during timing.
+ORT worker spinning is disabled so its idle workers do not compete with the
+CPU implementation between alternating samples.
+The corpus includes aligned q128/kv128 cases, q129/kv257 tile tails, head
+dimensions 63/64/128/256, and short-query streaming cases for FP16 and FP32.</p>
+</section>
+<section id="native-half-precision-arithmetic">
+<h2>Native half-precision arithmetic<a class="headerlink" href="#native-half-precision-arithmetic" title="Link to this heading">#</a></h2>
+<p>QK products reuse the existing half-storage GEMM dispatch; softmax and value
+accumulation stay in FP32. AVX2/F16C accelerates conversion but does not provide
+native FP16 arithmetic. The validation host for this change has no AVX-512
+FP16/BF16 support, so no throughput claim is made for those instructions.
+FP16 accumulation is not substituted for FP32 accumulation, and probabilities
+are not rounded to BF16 simply to use a native BF16 value product.</p>
+</section>
+<section id="avx2-measurements-and-remaining-gap">
+<h2>AVX2 measurements and remaining gap<a class="headerlink" href="#avx2-measurements-and-remaining-gap" title="Link to this heading">#</a></h2>
+<p>A controlled 2026-09-17 campaign used an AMD EPYC 7763, GCC 13 Release
+build with an AVX2 ceiling, Python 3.13, onnx-light 0.1.27 and ONNX Runtime
+1.30.0. Both runtimes used one thread, affinity CPU 0, and disabled ORT
+worker spinning. Each case used 20 warmups and up to 100 alternating samples
+(0.25 seconds per candidate). Compilation and scanning did not overlap these
+measurements.</p>
+<p>An additional A/B/A check isolated the FP16 tiled softmax dispatch: its scores
+already have FP32 storage, but the old codec gate unnecessarily excluded the
+AVX2/FMA softmax. Removing that gate, while retaining the CPU, mask, softcap
+and window restrictions, produced:</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id1">
+<caption><span class="caption-text">FP16, batch 1, 12 heads, q128/kv128/head dimension 64</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Layout / mask</p></th>
+<th class="head"><p>Before (ms)</p></th>
+<th class="head"><p>After (ms)</p></th>
+<th class="head"><p>Before / after</p></th>
+<th class="head"><p>ORT / after</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Rank 4 / none</p></td>
+<td><p>2.523</p></td>
+<td><p>1.100</p></td>
+<td><p>2.29x</p></td>
+<td><p>0.742x</p></td>
+</tr>
+<tr class="row-odd"><td><p>Rank 4 / causal</p></td>
+<td><p>1.828</p></td>
+<td><p>1.083</p></td>
+<td><p>1.69x</p></td>
+<td><p>0.787x</p></td>
+</tr>
+<tr class="row-even"><td><p>Rank 3 / none</p></td>
+<td><p>2.547</p></td>
+<td><p>1.124</p></td>
+<td><p>2.27x</p></td>
+<td><p>1.303x</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>These are softmax-dispatch A/B measurements on the bounded-conversion
+implementation, not a claim that conversion removal alone gives those gains.
+Repeating the before candidate reproduced 2.516/1.822/2.544 ms. Short-query
+measurements also caught a regression from converting K/V independently for
+each query; bounded reuse corrected it (q8/kv257/hd128: approximately
+0.639 to 0.514 ms; q8/kv1024/hd64: approximately 1.312 to 1.305 ms).</p>
+<p>A separate 28-case original/optimized campaign used the same host, affinity
+and threading policy with 3 warmups, 20 samples and a 0.1-second cap. Its
+median original/optimized latency ratio was 1.31x for FP16 and 0.98x for FP32.
+FP16 rank-four q128/kv128/hd64 improved from 2.471 to 1.059 ms (2.33x);
+the rank-three equivalent improved from 2.508 to 1.122 ms (2.24x).
+Longer A/B/A confirmation runs put the apparent FP32 hd128/256 regressions
+at 0.993x/0.995x, consistent with unchanged performance. Contended samples
+were discarded; no four-thread speedup claim is made here.</p>
+<p>The 0.9x parity target is <strong>not met for every comparable case</strong>. In particular,
+rank-four tiled cases and wide-head tails remain below it. The remaining work
+is not a missing registered-kernel dispatch or a full-tensor conversion:</p>
+<ul class="simple">
+<li><p>Streaming still evaluates scores and accumulates values per query row;
+contexts longer than the bounded reuse window revisit and reconvert K/V.</p></li>
+<li><p>Tiled attention still submits separate QK and value GEMMs for every tile.
+GEMM panel packing, skinny/tail kernels, online-softmax bookkeeping and
+exponentials remain, even when explicit attention packing is tile-local.</p></li>
+<li><p>A native <code class="docutils literal notranslate"><span class="pre">gprof</span></code> run of the differential tests confirms AVX2/FMA score,
+value-accumulation and GEMM functions execute. Their sampled costs dominate
+the remaining explicit conversion helpers. This profile includes oracle
+computation and test-data generation; its percentages are not end-to-end
+benchmark phase percentages. Whole-test self-time shares were 37.62% for
+the materialized oracle, 11.54% for AVX2 value accumulation and 7.74% for
+AVX2 scores. Inlined work cannot be attributed separately to conversion
+merely by summing named conversion helpers.</p></li>
+</ul>
+<p>Reproduce the focused registered-kernel campaign with:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>tools/benchmark_attention_parity.py<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--cpus<span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--case<span class="w"> </span><span class="s1">'^test_cpu_attention_opset23_rank[34]_mha_q128_kv128_hd64_(none|causal)_stateless_float16_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--repeat<span class="w"> </span><span class="m">100</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">20</span><span class="w"> </span>--max-repeat-time<span class="w"> </span><span class="m">0</span>.25<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>attention-parity.json
+</pre></div>
+</div>
+<p>For native attribution, configure the existing <code class="docutils literal notranslate"><span class="pre">test_attention_plan</span></code> target
+with <code class="docutils literal notranslate"><span class="pre">-DCMAKE_CXX_FLAGS=-pg</span> <span class="pre">-DCMAKE_EXE_LINKER_FLAGS=-pg</span></code> and an AVX2 ceiling,
+then profile tiled and streaming test filters separately using <code class="docutils literal notranslate"><span class="pre">gprof</span></code>.
+Hardware <code class="docutils literal notranslate"><span class="pre">perf</span></code> counters were unavailable on this host.</p>
+</section>
+<section id="issue-982-avx2-tile-products-and-short-queries">
+<h2>Issue 982: AVX2 tile products and short queries<a class="headerlink" href="#issue-982-avx2-tile-products-and-short-queries" title="Link to this heading">#</a></h2>
+<p>The 2026-10-24 investigation reproduced all 37 named gaps on an AMD EPYC
+7763 virtual machine (four visible logical CPUs). Baseline code was
+<code class="docutils literal notranslate"><span class="pre">f9adcb9</span></code>; optimized code was <code class="docutils literal notranslate"><span class="pre">b33e854</span></code>. Both used onnx-light-cpu 0.2.0,
+GCC 13.3.0, CMake Release, and <code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2</span></code>.
+The runtime dependencies were the onnx-light 0.2.0 CPython 3.13 Linux
+release wheel (tag commit <code class="docutils literal notranslate"><span class="pre">6400f0f812b13bc32469e405bd2f762ba3cba7f0</span></code>),
+ONNX Runtime 1.31.0, NumPy 2.4.3, and ml-dtypes 0.5.4; Python was 3.13.16.
+The CPU extension linked the exact wheel libraries using matching tag
+headers and <code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_PYTHON_STABLE_ABI=OFF</span></code>.</p>
+<p>Measurements used the registered backend cases without changing their
+models, inputs, or tolerances. Both backends used one thread and affinity
+CPU 0, with 20 warmups and up to 100 alternating samples (one second per
+candidate). ORT used sequential execution, one inter-op thread, and disabled
+intra/inter-op spinning. With one effective thread neither backend has idle
+worker threads competing between samples. Compilation and profiling did not
+overlap timed runs. The runner checked every output against ORT before timing.</p>
+<p>Two bottlenecks were isolated by dispatch A/B measurements:</p>
+<ul class="simple">
+<li><p>The tiled probability/value product repacked already contiguous attention
+tiles through general GEMM. Calling the existing six-row AVX2/FMA microkernel
+directly avoids that packing and inner scheduling. The fast path is bounded
+to V dimensions 16–256 and at most 512 keys. Full 128-row tiles with V
+dimensions above 64 retain general GEMM, since measurements did not establish
+a benefit there. Outer runtime scheduling is unchanged.</p></li>
+<li><p>Short queries reread K/V row by row. Eligible FP32/FP16 queries with 8–15
+rows now reuse tiled products; aligned FP16 queries with 16 rows no longer
+take the old streaming override on AVX2/FMA. An invocation-local vectorized
+finite-value check preserves the old streaming behavior for NaN/Inf in V:
+streaming skips zero probabilities, whereas dense GEMM evaluates zero times
+NaN/Inf. This scan is inside the measured invocation; it is not cached.
+It shares the tiled product’s causal, window and per-batch nonpad bounds,
+so unavailable V prefixes and suffixes are not scanned. Rank-three scans
+include the interleaved KV heads only within the selected rows.</p></li>
+</ul>
+<p>Both decisions cache CPU feature detection and leave unsupported CPUs,
+dimensions, tensor-cache inputs, sink attention, and materialized dispatch
+on the existing paths. Products retain FP32 accumulation and the existing
+softmax. No new packing buffer or executor is introduced.</p>
+<p>Contiguous additive masks retain AVX2 decode for finite rows. Only rows with
+reachable NaN mask entries fall back to scalar streaming. Tiled AVX2 softmax
+also preserves NaNs computed by QK: a check limited to its otherwise-zero
+branch distinguishes these from fully masked rows. Normal finite blocks
+do not incur an extra score scan.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">gprof</span></code> run of the new differential test, repeated 100 times, confirmed
+the six-row AVX2/FMA GEMM microkernel and AVX2 softmax execute. This includes
+materialized-oracle, data-generation, and assertion costs, so its self-time
+percentages are not end-to-end phase percentages. Hardware and software
+<code class="docutils literal notranslate"><span class="pre">perf</span></code> events were blocked by <code class="docutils literal notranslate"><span class="pre">perf_event_paranoid=4</span></code>.</p>
+<p>The table reports median milliseconds for <strong>every issue case</strong>. Restore the
+full name by adding <code class="docutils literal notranslate"><span class="pre">test_cpu_attention_</span></code> and <code class="docutils literal notranslate"><span class="pre">_benchmark</span></code> to the case
+column. <code class="docutils literal notranslate"><span class="pre">Repeat</span></code> is a second baseline-equivalent campaign with both new
+dispatch gates disabled, before restoring the final implementation. <code class="docutils literal notranslate"><span class="pre">ORT</span></code>
+is from the final optimized campaign.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 64.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+<col style="width: 9.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+<th class="head"><p>Repeat</p></th>
+<th class="head"><p>ORT</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv128_hd64_none_stateless_float32</p></td>
+<td><p>1.0400</p></td>
+<td><p>1.0048</p></td>
+<td><p>1.0389</p></td>
+<td><p>0.6975</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd64_causal_stateless_float32</p></td>
+<td><p>1.0109</p></td>
+<td><p>0.8456</p></td>
+<td><p>1.0100</p></td>
+<td><p>0.7237</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv128_hd64_bool_stateless_float32</p></td>
+<td><p>1.0998</p></td>
+<td><p>1.0579</p></td>
+<td><p>1.0845</p></td>
+<td><p>0.7719</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd64_additive_stateless_float32</p></td>
+<td><p>1.1059</p></td>
+<td><p>1.0660</p></td>
+<td><p>1.0963</p></td>
+<td><p>0.7206</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_gqa_q128_kv128_hd64_causal_stateless_float32</p></td>
+<td><p>1.3368</p></td>
+<td><p>1.1152</p></td>
+<td><p>1.3296</p></td>
+<td><p>0.9517</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mqa_q128_kv128_hd64_causal_stateless_float32</p></td>
+<td><p>1.3450</p></td>
+<td><p>1.1170</p></td>
+<td><p>1.3398</p></td>
+<td><p>0.9478</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank3_mha_q128_kv128_hd64_none_stateless_float32</p></td>
+<td><p>1.1128</p></td>
+<td><p>1.0903</p></td>
+<td><p>1.0945</p></td>
+<td><p>0.7019</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q8_kv128_hd64_none_stateless_float32</p></td>
+<td><p>0.1420</p></td>
+<td><p>0.1283</p></td>
+<td><p>0.1546</p></td>
+<td><p>0.0936</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q16_kv128_hd64_none_stateless_float32</p></td>
+<td><p>0.1943</p></td>
+<td><p>0.1723</p></td>
+<td><p>0.1948</p></td>
+<td><p>0.1272</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q512_kv128_hd64_none_stateless_float32</p></td>
+<td><p>4.2331</p></td>
+<td><p>4.0650</p></td>
+<td><p>4.0970</p></td>
+<td><p>2.6250</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv1024_hd64_none_stateless_float32</p></td>
+<td><p>8.1838</p></td>
+<td><p>7.5957</p></td>
+<td><p>8.2445</p></td>
+<td><p>5.2784</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv4096_hd64_none_stateless_float32</p></td>
+<td><p>33.5599</p></td>
+<td><p>31.7309</p></td>
+<td><p>33.8006</p></td>
+<td><p>22.2247</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv8192_hd64_none_stateless_float32</p></td>
+<td><p>67.0251</p></td>
+<td><p>63.8923</p></td>
+<td><p>67.6594</p></td>
+<td><p>44.4586</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd128_causal_stateless_float32</p></td>
+<td><p>1.5140</p></td>
+<td><p>1.3283</p></td>
+<td><p>1.4905</p></td>
+<td><p>1.2738</p></td>
+</tr>
+<tr class="row-even"><td><p>opset24_rank4_mha_q8_kv1024_hd64_causal_nonpad_float32</p></td>
+<td><p>1.0805</p></td>
+<td><p>0.7461</p></td>
+<td><p>1.1581</p></td>
+<td><p>0.6090</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd64_none_stateless_float16</p></td>
+<td><p>1.0505</p></td>
+<td><p>1.0647</p></td>
+<td><p>1.0984</p></td>
+<td><p>0.8203</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv128_hd64_causal_stateless_float16</p></td>
+<td><p>1.0591</p></td>
+<td><p>0.8821</p></td>
+<td><p>1.0750</p></td>
+<td><p>0.8467</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd64_bool_stateless_float16</p></td>
+<td><p>1.0835</p></td>
+<td><p>1.0922</p></td>
+<td><p>1.1246</p></td>
+<td><p>0.8683</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_gqa_q128_kv128_hd64_causal_stateless_float16</p></td>
+<td><p>1.3663</p></td>
+<td><p>1.1383</p></td>
+<td><p>1.3694</p></td>
+<td><p>1.1274</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mqa_q128_kv128_hd64_causal_stateless_float16</p></td>
+<td><p>1.3617</p></td>
+<td><p>1.1357</p></td>
+<td><p>1.3641</p></td>
+<td><p>1.1164</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q16_kv128_hd64_none_stateless_float16</p></td>
+<td><p>0.3177</p></td>
+<td><p>0.1814</p></td>
+<td><p>0.2990</p></td>
+<td><p>0.1664</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q512_kv128_hd64_none_stateless_float16</p></td>
+<td><p>4.1415</p></td>
+<td><p>4.1963</p></td>
+<td><p>4.3767</p></td>
+<td><p>3.0960</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv1024_hd64_none_stateless_float16</p></td>
+<td><p>8.1760</p></td>
+<td><p>7.6773</p></td>
+<td><p>8.3561</p></td>
+<td><p>6.3736</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv4096_hd64_none_stateless_float16</p></td>
+<td><p>32.9396</p></td>
+<td><p>30.9296</p></td>
+<td><p>33.5952</p></td>
+<td><p>25.6175</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv8192_hd64_none_stateless_float16</p></td>
+<td><p>66.0318</p></td>
+<td><p>61.6873</p></td>
+<td><p>66.4951</p></td>
+<td><p>51.4994</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset24_rank4_mha_q8_kv1024_hd64_causal_nonpad_float16</p></td>
+<td><p>1.3200</p></td>
+<td><p>0.7385</p></td>
+<td><p>1.2315</p></td>
+<td><p>0.7577</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q16_kv257_hd63_none_stateless_float32</p></td>
+<td><p>0.3838</p></td>
+<td><p>0.3290</p></td>
+<td><p>0.3798</p></td>
+<td><p>0.2449</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd128_none_stateless_float32</p></td>
+<td><p>1.8693</p></td>
+<td><p>1.8063</p></td>
+<td><p>1.8225</p></td>
+<td><p>1.2474</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv128_hd256_none_stateless_float32</p></td>
+<td><p>3.4873</p></td>
+<td><p>3.4405</p></td>
+<td><p>3.4513</p></td>
+<td><p>2.3648</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank3_mha_q129_kv257_hd64_none_stateless_float32</p></td>
+<td><p>2.4668</p></td>
+<td><p>2.2694</p></td>
+<td><p>2.4674</p></td>
+<td><p>1.4101</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q129_kv257_hd256_none_stateless_float32</p></td>
+<td><p>7.7981</p></td>
+<td><p>7.2656</p></td>
+<td><p>7.7610</p></td>
+<td><p>4.8871</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q8_kv257_hd128_none_stateless_float32</p></td>
+<td><p>0.4851</p></td>
+<td><p>0.3845</p></td>
+<td><p>0.4899</p></td>
+<td><p>0.3047</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q16_kv257_hd63_none_stateless_float16</p></td>
+<td><p>0.4018</p></td>
+<td><p>0.3496</p></td>
+<td><p>0.4027</p></td>
+<td><p>0.3125</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q128_kv128_hd128_none_stateless_float16</p></td>
+<td><p>1.8976</p></td>
+<td><p>1.9155</p></td>
+<td><p>1.9752</p></td>
+<td><p>1.4050</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q128_kv128_hd256_none_stateless_float16</p></td>
+<td><p>3.5762</p></td>
+<td><p>3.5596</p></td>
+<td><p>3.7049</p></td>
+<td><p>2.6132</p></td>
+</tr>
+<tr class="row-odd"><td><p>opset23_rank4_mha_q129_kv257_hd256_none_stateless_float16</p></td>
+<td><p>7.8824</p></td>
+<td><p>7.2710</p></td>
+<td><p>7.9491</p></td>
+<td><p>5.4344</p></td>
+</tr>
+<tr class="row-even"><td><p>opset23_rank4_mha_q8_kv257_hd128_none_stateless_float16</p></td>
+<td><p>0.5517</p></td>
+<td><p>0.3718</p></td>
+<td><p>0.5447</p></td>
+<td><p>0.4047</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The median before/after ratio across all 37 cases is 1.077x. The largest
+improvement is 1.787x for FP16 causal/nonpad q8/kv1024/hd64. Repeated baselines
+confirm the short-query and causal improvements. Small dense-case differences
+overlap baseline variation: in particular no repeatable improvement is claimed
+for rank-three q128 or full-width FP16 hd128/256. The latter retain the original
+value-product dispatch. FP16 dense hd64 and q512 also remain effectively
+unchanged rather than establishing a regression.</p>
+<p><strong>Parity is not achieved:</strong> ORT remains faster on 35 of 37 final measurements.
+Even the FP16 nonpad case that crosses parity is near enough to require caution.
+All original gaps reproduced; no missing or failed timing was counted as a win.
+The absolute latencies are not interchangeable with the dashboard campaign.</p>
+<p>To repeat a table row, use its full case name as an anchored <code class="docutils literal notranslate"><span class="pre">--case</span></code> filter
+with the existing runner, and apply the same settings to each row:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>tools/benchmark_attention_parity.py<span class="w"> </span>--large<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--cpus<span class="w"> </span><span class="m">0</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">20</span><span class="w"> </span>--repeat<span class="w"> </span><span class="m">100</span><span class="w"> </span>--max-repeat-time<span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--case<span class="w"> </span><span class="s1">'^test_cpu_attention_opset24_rank4_mha_q8_kv1024_hd64_causal_nonpad_float16_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>attention-case.json
+</pre></div>
+</div>
+<p>Validation comprises all 90 <code class="docutils literal notranslate"><span class="pre">test_attention_plan</span></code> tests, the 37 runner
+correctness comparisons, and clang-format checks. New tests cover tile and
+eligibility boundaries, both layouts, grouped heads, empty/single-key inputs,
+nonpad and fully masked rows, runtime-owned scheduling without nesting, and
+every finite-check tail through 33 elements including NaN and both infinities.
+They also verify that unavailable V rows do not disable short-query tiles under
+causal, window and per-batch nonpad bounds. The test target mirrors the library’s
+AVX2/FMA availability definition while retaining runtime CPU feature checks.
+This build system does not expose a scalar-only ceiling; no scalar or
+AVX-512 performance claim is made.</p>
+</section>
+<section id="issue-986-short-causal-groupqueryattention-on-avx2">
+<h2>Issue 986: short causal GroupQueryAttention on AVX2<a class="headerlink" href="#issue-986-short-causal-groupqueryattention-on-avx2" title="Link to this heading">#</a></h2>
+<p>The 2026-10-25 reproduction used an AMD EPYC 7763 VM with four visible logical
+CPUs, GCC 13.3.0 Release, Python 3.13.16, and an AVX2 ceiling (reported SIMD
+level 3). Baseline production code was <code class="docutils literal notranslate"><span class="pre">c945d91</span></code>; the optimized code is
+<code class="docutils literal notranslate"><span class="pre">b50c0fb</span></code>. Dependencies were onnx-light-cpu 0.2.0, the onnx-light 0.2.0
+CPython 3.13 Linux release wheel (tag commit
+<code class="docutils literal notranslate"><span class="pre">6400f0f812b13bc32469e405bd2f762ba3cba7f0</span></code>), ONNX Runtime 1.31.0 (build
+commit <code class="docutils literal notranslate"><span class="pre">402979a</span></code>), NumPy 2.4.4, and ml-dtypes 0.6.0. The CPU extension linked
+the wheel’s libraries with matching <code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_PYTHON_STABLE_ABI=OFF</span></code>.</p>
+<p>All four reported gaps reproduced twice before optimization. Measurements
+used the exact registered <code class="docutils literal notranslate"><span class="pre">com.microsoft::GroupQueryAttention</span></code> benchmark
+models and inputs, not replacement workloads. Both backends used one thread,
+affinity CPU 0, 100 warmups, and 1,000 measured iterations per case, with a
+three-second cap that was never reached. The existing benchmark CLI measures
+the CPU phase before constructing ORT, then measures ORT; it does not
+alternate individual samples. CPU feeds were backend tensors, ORT feeds were
+NumPy arrays, and recording was disabled during timing. ORT used sequential
+execution and one inter-op thread. Spin defaults were unchanged: onnx-light
+resolved adaptive spinning with 10,000 iterations and ORT retained its default
+spinning. With one effective thread neither has idle workers to spin.
+Compilation and profiling did not overlap timed runs.</p>
+<p>Short grouped prefill was paying packing and GEMM setup costs for every
+16-row query tile. AVX2/FMA now uses up to 32 rows for causal rank-three grouped
+attention with query/KV lengths at most 64 and both head dimensions 64.
+The executor, input conversions, accumulation precision, and softmax are
+unchanged. A 64-row experiment was rejected: GQA FP32/FP16 measured
+0.439922/0.430304 ms versus 0.419815/0.398470 ms for the corresponding
+32-row experiment without the safety scan.</p>
+<p>Wider tiles evaluate additional masked products. An invocation-local
+vectorized V check retains the original 16-row tiles for NaN/Inf and unsafe
+FP32 magnitudes, preserving earlier causal rows that must not acquire
+zero-times-NaN/Inf. BF16 retains its old tile size. The check is inside the
+measured call, does not cache input contents, and adds no scratch allocation.
+Execution telemetry reports the actual tile size, including fallback.</p>
+<p>Callgrind 3.22.0 profiled
+<code class="docutils literal notranslate"><span class="pre">ComputeAttentionFloat32Streaming.SmallCausalGqaCapsWorkerCount</span></code> repeated
+20 times. Original versus final QK GEMM and transpose-packing calls fell from
+1,280 to 640 each. Transpose-packing instructions fell from 2,901,760 to
+1,840,000; the final finite-value scan ran 20 times. AVX2/FMA microkernels
+and softmax were present in both profiles. Wider tiles do more masked
+arithmetic, so total instructions increased: this is an amortization/latency
+improvement, not a FLOP reduction. These native-test profiles include data
+generation and assertions and are not end-to-end phase percentages.
+Hardware <code class="docutils literal notranslate"><span class="pre">perf</span></code> events were blocked by <code class="docutils literal notranslate"><span class="pre">perf_event_paranoid=4</span></code>.</p>
+<p>The following are median milliseconds. Restore each full benchmark name with
+the prefix <code class="docutils literal notranslate"><span class="pre">test_cpu_group_query_attention_</span></code> and suffix <code class="docutils literal notranslate"><span class="pre">_benchmark</span></code>.
+<code class="docutils literal notranslate"><span class="pre">Before</span> <span class="pre">repeat</span></code> restores the 16-row target after the initial experiments;
+<code class="docutils literal notranslate"><span class="pre">After</span></code> and <code class="docutils literal notranslate"><span class="pre">After</span> <span class="pre">repeat</span></code> both include the safety scan. <code class="docutils literal notranslate"><span class="pre">ORT</span></code> is from
+the final repeated campaign.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 55.9%" />
+<col style="width: 8.8%" />
+<col style="width: 8.8%" />
+<col style="width: 8.8%" />
+<col style="width: 8.8%" />
+<col style="width: 8.8%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>Before repeat</p></th>
+<th class="head"><p>After</p></th>
+<th class="head"><p>After repeat</p></th>
+<th class="head"><p>ORT</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mqa_b4_s32_qh8_kvh1_hd64_causal_float32</p></td>
+<td><p>0.336033</p></td>
+<td><p>0.337977</p></td>
+<td><p>0.315289</p></td>
+<td><p>0.316967</p></td>
+<td><p>0.198666</p></td>
+</tr>
+<tr class="row-odd"><td><p>mqa_b4_s32_qh8_kvh1_hd64_causal_float16</p></td>
+<td><p>0.351492</p></td>
+<td><p>0.355936</p></td>
+<td><p>0.323084</p></td>
+<td><p>0.322213</p></td>
+<td><p>0.226002</p></td>
+</tr>
+<tr class="row-even"><td><p>gqa_b2_s64_qh8_kvh2_hd64_causal_float32</p></td>
+<td><p>0.478579</p></td>
+<td><p>0.480137</p></td>
+<td><p>0.432013</p></td>
+<td><p>0.431441</p></td>
+<td><p>0.291990</p></td>
+</tr>
+<tr class="row-odd"><td><p>gqa_b2_s64_qh8_kvh2_hd64_causal_float16</p></td>
+<td><p>0.428896</p></td>
+<td><p>0.432323</p></td>
+<td><p>0.402422</p></td>
+<td><p>0.401309</p></td>
+<td><p>0.313496</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Latency falls approximately 6–10% on all four single-thread cases.
+<strong>ORT remains faster on all four</strong>; parity is not claimed. Absolute timings
+are not interchangeable with the dashboard’s unspecified thread/build
+provenance.</p>
+<p>A separate four-thread check used affinity CPUs 0–3 with the same warmup,
+repetition, phase order, and unchanged spin defaults. These are before/after
+CPU milliseconds, with ORT from the final run:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 64.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+<th class="head"><p>ORT</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>MQA FP32</p></td>
+<td><p>0.163416</p></td>
+<td><p>0.154810</p></td>
+<td><p>0.134000</p></td>
+</tr>
+<tr class="row-odd"><td><p>MQA FP16</p></td>
+<td><p>0.174170</p></td>
+<td><p>0.173730</p></td>
+<td><p>0.185992</p></td>
+</tr>
+<tr class="row-even"><td><p>GQA FP32</p></td>
+<td><p>0.228642</p></td>
+<td><p>0.215218</p></td>
+<td><p>0.185827</p></td>
+</tr>
+<tr class="row-odd"><td><p>GQA FP16</p></td>
+<td><p>0.221760</p></td>
+<td><p>0.209146</p></td>
+<td><p>0.213048</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The four-thread MQA FP16 difference is within noise; no improvement is
+claimed there. Its dashboard gap does not reproduce at four threads even
+before optimization. GQA FP16 finishes near parity, which requires caution
+rather than a general parity claim. No failed or missing measurement was
+counted as a win.</p>
+<p>Reproduce all four cases with the existing CLI:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">".</span><span class="si">${</span><span class="nv">PYTHONPATH</span><span class="p">:+:</span><span class="nv">$PYTHONPATH</span><span class="si">}</span><span class="s2">"</span>
+<span class="nv">CMAKE_ARGS</span><span class="o">=</span><span class="s1">'-DONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2 -DONNX_LIGHT_CPU_BUILD_TESTS=ON -DONNX_LIGHT_CPU_PYTHON_STABLE_ABI=OFF'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>setup.py<span class="w"> </span>build_ext<span class="w"> </span>--inplace<span class="w"> </span>--onnx-light-source
+taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">0</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>onnx_light_cpu<span class="w"> </span>benchmark<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--test<span class="w"> </span><span class="s1">'^test_cpu_group_query_attention_(mqa_b4_s32_qh8_kvh1|gqa_b2_s64_qh8_kvh2)_hd64_causal_float(16|32)_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--dtype<span class="w"> </span>float32<span class="w"> </span>float16<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">100</span><span class="w"> </span>--repeat<span class="w"> </span><span class="m">1000</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--max-repeat-time<span class="w"> </span><span class="m">3</span><span class="w"> </span>--onnxruntime<span class="w"> </span>--output<span class="w"> </span>gqa.xlsx
+</pre></div>
+</div>
+<p>Validation passed all 91 shared Attention tests, 20 GQA adapter tests,
+10 naive-GQA tests, and 12 MHA adapter tests. The exact four registered
+benchmark inputs also matched ORT (FP32 rtol/atol 2e-4/2e-5; FP16
+2e-2/2e-3). Added differential cases cover lengths 31/32/33 and 63/64/65
+in both layouts and types, causal/nonpad, boolean/additive and fully masked
+rows, and runtime scheduling without nesting. The unsafe-value regression
+checks NaN, both infinities, and extreme FP32 values, then changes V back to
+finite values to verify invocation-local selection. No AVX-512 or scalar
+performance claim is made.</p>
+</section>
+<section id="issue-1029-retained-avx2-dense-softmax-and-strided-output-optimization">
+<h2>Issue 1029: retained AVX2 dense-softmax and strided-output optimization<a class="headerlink" href="#issue-1029-retained-avx2-dense-softmax-and-strided-output-optimization" title="Link to this heading">#</a></h2>
+<p>The 2026-10-27 follow-up retains two computation changes, rather than only
+documenting attribution:</p>
+<ul class="simple">
+<li><p>For a finite, unmasked, noncausal single-KV-block tile, reuse the existing
+AVX2/FMA softmax polynomial and range selection, but fuse subtraction,
+exponentiation and denominator reduction. Leave probabilities
+<strong>unnormalized</strong>: the value product still accumulates in FP32 before final
+output normalization. Masks, nonpad lengths, windows, softcap, multiple KV
+blocks and nonfinite scores retain the existing online-softmax path.</p></li>
+<li><p>Let the existing direct AVX2 value microkernel write through the output
+sequence stride. Rank-three FP32 no longer needs a contiguous output
+temporary followed by a scatter for eligible single-block products.
+The value-kernel eligibility is unchanged and shared by dispatch and
+destination selection; general GEMM still receives contiguous output.</p></li>
+</ul>
+<p>There are no new scratch buffers, worker allocations, packing caches,
+threads, ISA flags or wider value-GEMM dispatch gates. Scalar and AVX-512
+dispatch remain unchanged. The shared normalized Softmax entry point uses
+the same implementation with normalization enabled.</p>
+<section id="measurements">
+<h3>Measurements<a class="headerlink" href="#measurements" title="Link to this heading">#</a></h3>
+<p>The baseline is remote main <code class="docutils literal notranslate"><span class="pre">233c60976a6e0de7a183abb48631106fdfd4a186</span></code>,
+refreshed with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span> <span class="pre">origin</span></code> before building. This is a different
+machine from the previous campaigns: Intel Xeon Platinum 8480C, GCC 13.2.0,
+CMake 4.1.1, Release <code class="docutils literal notranslate"><span class="pre">-O3</span> <span class="pre">-DNDEBUG</span></code>, and an <strong>AVX2 ceiling</strong>. The dependency
+is the onnx-light source checkout at
+<code class="docutils literal notranslate"><span class="pre">6d6364cc44bf060eafe913bfa6e6b03b68dc5778</span></code>, linked against the libraries
+reported by <code class="docutils literal notranslate"><span class="pre">get_cpp_build_info()</span></code>, with the Python stable ABI enabled.
+Python is 3.12.15, NumPy 2.5.3 and ml-dtypes 0.5.4. The imported ORT is a
+local 1.32.0 Release build at <code class="docutils literal notranslate"><span class="pre">782dc0c5b5562b52319d735ae31a4d6e8349e656</span></code>,
+on branch <code class="docutils literal notranslate"><span class="pre">moe-fp16-cpu-offload-and-adaptive-swap</span></code>. Installed distribution
+metadata reports 1.29.0, but does not describe the runtime imported through
+<code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code>; the ORT version above comes from <code class="docutils literal notranslate"><span class="pre">onnxruntime.__version__</span></code>
+and <code class="docutils literal notranslate"><span class="pre">get_build_info()</span></code>.</p>
+<p>ORT is not capped at AVX2. A debugger trace of the rank-four FP16
+128/128/256 case confirms that its Attention FP32 GEMM fallback reaches
+<code class="docutils literal notranslate"><span class="pre">MlasGemmFloatKernelAvx512F</span></code>. These timings therefore compare our
+AVX2-ceiling build with unrestricted ORT, not ISA-matched implementations.</p>
+<p>Separate-process timings drifted substantially, including ORT controls.
+Consequently, the controlled A/B campaign used the <strong>same ReferenceEvaluator,
+registered models and feeds in one process</strong>, pinned to CPU 2, one runtime
+thread, 40 warmups and 400 measured samples per candidate. A temporary
+invocation-level boolean enabled/disabled both new decisions; it was set
+outside each session run. Disabling it restored online softmax and buffered
+rank-three output. The boolean and its checks are not retained in production.
+The repeat rotated old/new/ORT order every iteration, with ORT sequential,
+one intra/inter-op thread and both spinning options disabled. Compilation
+and other timed campaigns did not overlap. Correctness comparisons used the
+existing runner’s unchanged tolerances.</p>
+<p>Median milliseconds below are from that repeated three-candidate campaign.
+<code class="docutils literal notranslate"><span class="pre">Speedup</span></code> is before/after, not ORT/CPU. <code class="docutils literal notranslate"><span class="pre">First</span> <span class="pre">speedup</span></code> is the preceding
+400-sample alternating old/new campaign, included to expose repeatability.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Layout/type, Q/KV/D</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+<th class="head"><p>ORT</p></th>
+<th class="head"><p>Speedup</p></th>
+<th class="head"><p>First speedup</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>rank3 FP32, 128/128/64</p></td>
+<td><p>0.83794</p></td>
+<td><p>0.75006</p></td>
+<td><p>0.46113</p></td>
+<td><p>1.117x</p></td>
+<td><p>1.092x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank3 FP32, 129/257/64</p></td>
+<td><p>1.76365</p></td>
+<td><p>1.63098</p></td>
+<td><p>0.99367</p></td>
+<td><p>1.081x</p></td>
+<td><p>1.072x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 128/128/64</p></td>
+<td><p>0.77298</p></td>
+<td><p>0.72870</p></td>
+<td><p>0.63915</p></td>
+<td><p>1.061x</p></td>
+<td><p>1.063x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 16/128/64</p></td>
+<td><p>0.14813</p></td>
+<td><p>0.14210</p></td>
+<td><p>0.13243</p></td>
+<td><p>1.042x</p></td>
+<td><p>1.038x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 16/257/63</p></td>
+<td><p>0.29808</p></td>
+<td><p>0.28766</p></td>
+<td><p>0.27288</p></td>
+<td><p>1.036x</p></td>
+<td><p>1.032x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 128/128/128</p></td>
+<td><p>1.74193</p></td>
+<td><p>1.69199</p></td>
+<td><p>1.27978</p></td>
+<td><p>1.030x</p></td>
+<td><p>1.029x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 128/128/256</p></td>
+<td><p>3.29573</p></td>
+<td><p>3.25455</p></td>
+<td><p>2.37042</p></td>
+<td><p>1.013x</p></td>
+<td><p>1.023x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 129/257/256</p></td>
+<td><p>7.50962</p></td>
+<td><p>7.42169</p></td>
+<td><p>4.96428</p></td>
+<td><p>1.012x</p></td>
+<td><p>1.015x</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The rank-three reduction is repeatable (approximately 7–10% lower latency).
+FP16 benefits diminish as head dimension increases: the hd256 differences
+are small, and <strong>the wide-head bottleneck is not resolved</strong>. ORT remains
+faster on every row; issue 1029 must not be considered fully fixed.
+Direct multi-query dot products and alternative value microtiles were also
+tried, but their regressions or inconsistent benefits did not justify
+retaining them.</p>
+<p>Reproduce the production-path ORT comparison with the normal <code class="docutils literal notranslate"><span class="pre">AUTO</span></code>
+configuration and binaries installed only into the source checkout.
+The historical measurements above used an explicit AVX2 ceiling instead.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>cmake<span class="w"> </span>-S<span class="w"> </span>.<span class="w"> </span>-B<span class="w"> </span>build/temp<span class="w"> </span>-UONNX_LIGHT_CPU_MAX_SIMD_LEVEL<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-DML_CPU_COMPUTE_MAX_SIMD_LEVEL<span class="o">=</span>AUTO
+cmake<span class="w"> </span>--build<span class="w"> </span>build/temp<span class="w"> </span>--parallel<span class="w"> </span><span class="m">48</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--target<span class="w"> </span>test_attention_plan<span class="w"> </span>test_exp_log_kernel<span class="w"> </span>_cpuregister<span class="w"> </span>_cpukernels
+cmake<span class="w"> </span>--install<span class="w"> </span>build/temp<span class="w"> </span>--prefix<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">"</span>
+python<span class="w"> </span>tools/benchmark_attention_parity.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--cpus<span class="w"> </span><span class="m">2</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">40</span><span class="w"> </span>--repeat<span class="w"> </span><span class="m">400</span><span class="w"> </span>--max-repeat-time<span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--case<span class="w"> </span><span class="s1">'^test_cpu_attention_opset23_rank3_mha_q(128|129)_kv(128|257)_hd64_none_stateless_float32_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--case<span class="w"> </span><span class="s1">'^test_cpu_attention_opset23_rank4_mha_q(16|128|129)_kv(128|257)_hd(63|64|128|256)_none_stateless_float16_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>attention-1029-auto.json
+</pre></div>
+</div>
+<p>Validation includes all 93 Attention tests, 36 shared math tests and 18
+Sigmoid/Softmax adapter tests under the AVX2 ceiling. An AVX-512-ceiling
+build passes 89 Attention tests (four AVX2-only tests skip) and all 39 shared
+math tests. New coverage compares the
+fused unnormalized primitive with online softmax across vector tails and
+normal/subnormal/extreme ranges, verifies nonfinite-score fallback followed
+by finite reuse, and extends materialized-oracle comparisons to wide heads,
+q128/q129, KV257/KV513, both layouts and precisions, masks and runtime-owned
+scheduling. All 48 default-corpus stateless/nonpad FP32/FP16 cases also
+pass the existing ORT correctness comparison in the final production build;
+that short correctness run is not performance evidence and does not pass
+the runner’s ORT performance-parity thresholds. No AVX-512 or scalar
+performance improvement is claimed.</p>
+</section>
+<section id="corrected-auto-avx-512-comparison">
+<h3>Corrected AUTO/AVX-512 comparison<a class="headerlink" href="#corrected-auto-avx-512-comparison" title="Link to this heading">#</a></h3>
+<p>The follow-up removes the installed editable distribution and its import
+hook. Normal Python imports now load both native CPU modules from the source
+checkout. <code class="docutils literal notranslate"><span class="pre">ML_CPU_COMPUTE_MAX_SIMD_LEVEL=AUTO</span></code> reports <code class="docutils literal notranslate"><span class="pre">AVX512</span></code> on this
+machine; no AVX2 ceiling is retained. The dependency checkout has meanwhile
+advanced to <code class="docutils literal notranslate"><span class="pre">34c79978604659f7910ed234b687e4402c68451e</span></code> (onnx-light 0.2.1).
+Its stale <code class="docutils literal notranslate"><span class="pre">_onnxpyprotoop</span></code> module required an incremental rebuild before
+the benchmark could import successfully.</p>
+<p>The runner now feeds backend tensors directly to onnx-light-cpu, as the
+shared backend benchmark does; only ORT receives NumPy feeds. It records
+imported module versions, native module paths, the detected CPU SIMD level
+and ORT’s build information instead of trusting stale installed-distribution
+versions. ORT remains the local 1.32.0 build identified above.</p>
+<p>Two independent campaigns use CPU 2, one thread per runtime, alternating
+CPU/ORT order, 40 warmups and exactly 400 samples per runtime and case.
+The table gives second-campaign medians in milliseconds and both campaigns’
+<code class="docutils literal notranslate"><span class="pre">ORT/CPU</span></code> ratios; a ratio above one favors onnx-light-cpu.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Layout/type, Q/KV/D</p></th>
+<th class="head"><p>CPU</p></th>
+<th class="head"><p>ORT</p></th>
+<th class="head"><p>First ORT/CPU</p></th>
+<th class="head"><p>Second ORT/CPU</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>rank3 FP32, 128/128/64</p></td>
+<td><p>0.65581</p></td>
+<td><p>0.55289</p></td>
+<td><p>0.887x</p></td>
+<td><p>0.843x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank3 FP32, 129/257/64</p></td>
+<td><p>1.93380</p></td>
+<td><p>1.17566</p></td>
+<td><p>0.611x</p></td>
+<td><p>0.608x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 128/128/64</p></td>
+<td><p>0.69998</p></td>
+<td><p>0.74784</p></td>
+<td><p>1.082x</p></td>
+<td><p>1.068x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 16/128/64</p></td>
+<td><p>0.36938</p></td>
+<td><p>0.18143</p></td>
+<td><p>0.501x</p></td>
+<td><p>0.491x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 16/257/63</p></td>
+<td><p>0.57118</p></td>
+<td><p>0.35217</p></td>
+<td><p>0.625x</p></td>
+<td><p>0.617x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 128/128/128</p></td>
+<td><p>1.27021</p></td>
+<td><p>1.29494</p></td>
+<td><p>1.051x</p></td>
+<td><p>1.019x</p></td>
+</tr>
+<tr class="row-even"><td><p>rank4 FP16, 128/128/256</p></td>
+<td><p>2.34545</p></td>
+<td><p>2.35102</p></td>
+<td><p>1.057x</p></td>
+<td><p>1.002x</p></td>
+</tr>
+<tr class="row-odd"><td><p>rank4 FP16, 129/257/256</p></td>
+<td><p>5.87519</p></td>
+<td><p>4.54726</p></td>
+<td><p>0.777x</p></td>
+<td><p>0.774x</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A separate 100-sample, 20-warmup campaign checks all 48 original
+FP32/FP16 stateless/nonpad cases. Numerical comparisons all pass with
+unchanged tolerances. Median ORT/CPU ratios are 0.910 for FP32 and 1.071
+for FP16, but individual minima are 0.426 and 0.516 respectively.
+Performance parity is therefore <strong>not achieved</strong>. BF16 is not measured
+in these campaigns. Absolute timings drift: second-campaign interquartile
+ranges are approximately 3–11% of CPU medians and 4–13% of ORT medians,
+so near-parity cases do not establish a reliable small advantage.</p>
+<p>This changes the diagnosis:</p>
+<ul class="simple">
+<li><p>Square FP16 hd256 is approximately at parity, rather than a uniformly
+unresolved wide-head failure. The 129/257 tail case still trails ORT
+by approximately 29% in latency.</p></li>
+<li><p>Aligned FP16 Q16/KV128/D64 selects <code class="docutils literal notranslate"><span class="pre">Attention.streaming</span></code> and takes
+approximately twice ORT’s latency. The existing aligned-short gate
+excludes tiling on an AVX-512 host because its AVX2-only short-tile
+exception requires an exact AVX2 SIMD level.</p></li>
+<li><p>Rank-three FP32 129/257 remains approximately 65% slower than ORT.
+The existing AVX-512 dense-softmax shortcut only covers FP32 KV128
+with Q8/Q128, not this case. Its recorded path still packs tiles and
+writes tile output; recording alone does not quantify those costs.</p></li>
+<li><p>The retained optimization gates explicitly require an AVX2 ceiling.
+These new measurements therefore do <strong>not</strong> demonstrate a benefit
+from that optimization on the normal AVX-512 configuration.</p></li>
+</ul>
+<p>Changes in dependency revision, input adaptation and runtime binaries mean
+the old and new tables are not a controlled AVX2-versus-AVX-512 experiment.
+No ISA-only speedup or new hot-symbol attribution is claimed. Issue 1029
+remains open; default-configuration dispatch and tail handling still need
+optimization.</p>
+</section>
+</section>
+<section id="issue-1028-retained-intel-avx2-dense-fp32-improvement">
+<h2>Issue 1028: retained Intel AVX2 dense FP32 improvement<a class="headerlink" href="#issue-1028-retained-intel-avx2-dense-fp32-improvement" title="Link to this heading">#</a></h2>
+<p>The 2026-10-28 follow-up starts from refreshed remote main
+<code class="docutils literal notranslate"><span class="pre">cc34d0d8fe6d2372cf6472466e3438a8bfae25e6</span></code>. Unlike the closed profiling-only
+PR 1058, this change retains two production optimizations:</p>
+<ul class="simple">
+<li><p>QK uses the actual attention tile depth for GEMM blocking and six register
+rows. The general GEMM profile’s nominal KC otherwise selects unnecessarily
+narrow packed column panels for these short dot products.</p></li>
+<li><p>P*V with 128 value columns uses a three-row, 32-column register tile.
+Twelve accumulators, three broadcast probabilities and one loaded value
+vector fit in sixteen YMM registers, without packing or allocating scratch.
+Existing GEMM micro-tiles handle the remaining one or two query rows.</p></li>
+</ul>
+<p>Both require the Intel Core GEMM profile, AVX2 with FMA, rank-four FP32,
+at least 128 queries, no mask, causal/window bound, softcap or nonpad length.
+Individual tile bounds retain the existing fallback for small tiles and
+unsupported head sizes. Scheduling ownership, score-tile sizes, accumulation
+precision and tolerances do not change. AMD, generic profiles, rank-three,
+FP16/BF16 and the default AVX-512 path remain unchanged: the rejected AMD
+blocking experiments in PR 1058 do not justify enabling these gates there.</p>
+<section id="matched-repeated-a-b-measurements">
+<h3>Matched, repeated A/B measurements<a class="headerlink" href="#matched-repeated-a-b-measurements" title="Link to this heading">#</a></h3>
+<p>The host is an Intel Xeon Platinum 8480C, GCC 13.2 Release, Python 3.12.15,
+NumPy 2.5.3 and ml-dtypes 0.5.4. The onnx-light 0.2.2 source checkout is
+<code class="docutils literal notranslate"><span class="pre">06912a3676fa2c58a47ce51d5acd124d8e0bedd4</span></code> with stable ABI enabled.
+ORT 1.32.0 is the local Release build at <code class="docutils literal notranslate"><span class="pre">782dc0c5b5</span></code>.
+The CPU build reports AVX2 using <code class="docutils literal notranslate"><span class="pre">ML_CPU_COMPUTE_MAX_SIMD_LEVEL=AVX2</span></code>;
+ORT is unrestricted on this AVX-512-capable host. These are not ISA-parity
+measurements, nor a reproduction on the original AMD runner.</p>
+<p>Both independent campaigns use the original five registered models and
+inputs, CPU-0 affinity, one thread per backend, sequential ORT, one inter-op
+thread and disabled ORT spinning. Baseline, candidate and ORT calls rotate
+order in the same process, reusing the same sessions and feeds. A temporary
+invocation-level gate selects the original or optimized path outside timing;
+it is removed from the retained code. There are 20 warmups and up to 100
+samples per path, stopping once every path has accumulated two seconds.
+The long-KV case collects 63 and 60 samples per path; the other cases collect
+100. Model construction, data generation, correctness and compilation are
+outside timing. CPU feeds are backend tensors, not NumPy arrays.</p>
+<p>All values below are median milliseconds. Case names use the prefix
+<code class="docutils literal notranslate"><span class="pre">test_cpu_attention_opset23_rank4_mha_</span></code> and suffix
+<code class="docutils literal notranslate"><span class="pre">_none_stateless_float32_benchmark</span></code>.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+<th class="head"><p>ORT</p></th>
+<th class="head"><p>Before repeat</p></th>
+<th class="head"><p>After repeat</p></th>
+<th class="head"><p>ORT repeat</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>q128_kv128_hd64</p></td>
+<td><p>0.641815</p></td>
+<td><p>0.586902</p></td>
+<td><p>0.413437</p></td>
+<td><p>0.647782</p></td>
+<td><p>0.597532</p></td>
+<td><p>0.427517</p></td>
+</tr>
+<tr class="row-odd"><td><p>q512_kv128_hd64</p></td>
+<td><p>2.484012</p></td>
+<td><p>2.294868</p></td>
+<td><p>1.499381</p></td>
+<td><p>2.731780</p></td>
+<td><p>2.532912</p></td>
+<td><p>1.656027</p></td>
+</tr>
+<tr class="row-even"><td><p>q128_kv8192_hd64</p></td>
+<td><p>43.550382</p></td>
+<td><p>42.091625</p></td>
+<td><p>30.219244</p></td>
+<td><p>45.617714</p></td>
+<td><p>45.018527</p></td>
+<td><p>31.222460</p></td>
+</tr>
+<tr class="row-odd"><td><p>q128_kv128_hd128</p></td>
+<td><p>1.315575</p></td>
+<td><p>1.201075</p></td>
+<td><p>0.838056</p></td>
+<td><p>1.212978</p></td>
+<td><p>1.108685</p></td>
+<td><p>0.758204</p></td>
+</tr>
+<tr class="row-even"><td><p>q128_kv128_hd256</p></td>
+<td><p>2.258434</p></td>
+<td><p>2.182405</p></td>
+<td><p>1.388872</p></td>
+<td><p>2.256909</p></td>
+<td><p>2.175080</p></td>
+<td><p>1.368227</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The four shorter cases improve by 3.4–8.7% in both campaigns. The long-KV
+reduction is only 1.3–3.4%; its smaller, less stable gain should not be
+extrapolated. No selected case regresses in either matched comparison.
+Final production-only measurements, after removing the temporary gate,
+give the following additional CPU/ORT medians under the same settings:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Q/KV/D</p></th>
+<th class="head"><p>Retained CPU</p></th>
+<th class="head"><p>ORT</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>128/128/64</p></td>
+<td><p>0.675312</p></td>
+<td><p>0.446491</p></td>
+</tr>
+<tr class="row-odd"><td><p>512/128/64</p></td>
+<td><p>2.326355</p></td>
+<td><p>1.447188</p></td>
+</tr>
+<tr class="row-even"><td><p>128/8192/64</p></td>
+<td><p>41.828070</p></td>
+<td><p>27.840577</p></td>
+</tr>
+<tr class="row-odd"><td><p>128/128/128</p></td>
+<td><p>1.147282</p></td>
+<td><p>0.774157</p></td>
+</tr>
+<tr class="row-even"><td><p>128/128/256</p></td>
+<td><p>2.204210</p></td>
+<td><p>1.347139</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Separate-process drift remains visible, particularly in the first case;
+the gain claims use the matched A/B campaigns, not differences between
+separate runs. A separate native <code class="docutils literal notranslate"><span class="pre">perf</span> <span class="pre">record</span> <span class="pre">-e</span> <span class="pre">cpu-clock:u</span></code> run confirms
+both the six-row AVX2 GEMM and <code class="docutils literal notranslate"><span class="pre">AttentionValue128Float32_AVX2_FMA</span></code> execute.
+Its samples include startup and ORT, so no kernel phase-time share is claimed.
+Hardware cycles/instructions are unsupported on this VM.</p>
+<p>All 108 Attention C++ tests pass with the AVX2 ceiling. Coverage includes
+the five original shapes, eligibility boundaries, head/query/KV tails,
+multi-block accumulation, unaligned operands and padded output strides.
+The five registered cases also pass ORT comparisons with one and two runtime
+threads at the unchanged FP32 rtol/atol <code class="docutils literal notranslate"><span class="pre">2e-4/2e-5</span></code>.
+<strong>ORT remains faster on all five cases, and issue 1028 remains open.</strong>
+The original AMD gap and default-ISA parity are not resolved by these
+Intel AVX2-specific improvements.</p>
+<p>The retained path can be reproduced from a source-linked build with:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CMAKE_ARGS</span><span class="o">=</span><span class="s1">'-DML_CPU_COMPUTE_MAX_SIMD_LEVEL=AVX2'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>setup.py<span class="w"> </span>build_ext<span class="w"> </span>--inplace<span class="w"> </span>--onnx-light-source<span class="w"> </span>--parallel<span class="w"> </span><span class="m">48</span>
+python<span class="w"> </span>tools/benchmark_attention_parity.py<span class="w"> </span>--large<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--cpus<span class="w"> </span><span class="m">0</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">20</span><span class="w"> </span>--repeat<span class="w"> </span><span class="m">100</span><span class="w"> </span>--max-repeat-time<span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--case<span class="w"> </span><span class="s1">'^test_cpu_attention_opset23_rank4_mha_(q128_kv128_hd(64|128|256)|q512_kv128_hd64|q128_kv8192_hd64)_none_stateless_float32_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>attention-1028.json
+</pre></div>
+</div>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="matmul_kernel_design.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">MatMul Kernel Design</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="rotary_embedding_kernel_design.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">RotaryEmbedding</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#descriptor-and-invocation-plan">Descriptor and invocation plan</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layouts-and-semantics">Layouts and semantics</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compute-paths">Compute paths</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#conversion-and-packing">Conversion and packing</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scheduling-precision-and-invariants">Scheduling, precision, and invariants</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#execution-telemetry">Execution telemetry</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#native-half-precision-arithmetic">Native half-precision arithmetic</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#avx2-measurements-and-remaining-gap">AVX2 measurements and remaining gap</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#issue-982-avx2-tile-products-and-short-queries">Issue 982: AVX2 tile products and short queries</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#issue-986-short-causal-groupqueryattention-on-avx2">Issue 986: short causal GroupQueryAttention on AVX2</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#issue-1029-retained-avx2-dense-softmax-and-strided-output-optimization">Issue 1029: retained AVX2 dense-softmax and strided-output optimization</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#measurements">Measurements</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#corrected-auto-avx-512-comparison">Corrected AUTO/AVX-512 comparison</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#issue-1028-retained-intel-avx2-dense-fp32-improvement">Issue 1028: retained Intel AVX2 dense FP32 improvement</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#matched-repeated-a-b-measurements">Matched, repeated A/B measurements</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../../_sources/design/kernels/attention_kernel_design.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><p class="last-updated">
+  Last updated on Nov 18, 2026.
+</p></div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

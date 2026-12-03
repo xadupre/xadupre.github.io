@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>onnx-light-cpu &mdash; benchmark (onnxruntime vs onnx-light-cpu)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="../../logo.svg" />
+<style>
+html, body { height: 100%; margin: 0; }
+body {
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5em;
+  box-sizing: border-box;
+}
+a { color: #58a6ff; text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { text-align: center; margin-bottom: 1em; max-width: 1000px; }
+h1 { margin: 0.2em 0; font-size: 1.4em; }
+.nav { font-size: 0.9em; margin-bottom: 0.5em; }
+.intro { font-size: 0.9em; color: #c9d1d9; margin: 0.5em 0; }
+.intro code, .meta code, .example-desc code {
+  background: rgba(110, 118, 129, 0.4);
+  padding: 0 0.3em;
+  border-radius: 4px;
+}
+.panel {
+  background: rgba(22, 27, 34, 0.85);
+  border-radius: 12px;
+  padding: 1em;
+  width: 100%;
+  max-width: 1000px;
+  box-sizing: border-box;
+  margin-bottom: 1em;
+}
+.meta { font-size: 0.85em; color: #8b949e; }
+.meta strong { color: #c9d1d9; }
+.example-desc { font-size: 0.85em; color: #8b949e; margin: 0.2em 0 0.6em; }
+#examples { width: 100%; max-width: 1000px; }
+.operator-panel {
+  border-radius: 6px;
+  margin-bottom: 0.25em;
+  padding: 0;
+  overflow: hidden;
+}
+.operator-header,
+.operator-summary {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.5fr) minmax(85px, 1fr) minmax(125px, 1fr) minmax(150px, 1.3fr) repeat(3, minmax(85px, 1fr)) minmax(150px, 1.3fr);
+  gap: 0.75em;
+  align-items: center;
+  padding: 0.35em 1em;
+}
+.operator-header {
+  box-sizing: border-box;
+  color: #8b949e;
+  font-size: 0.72em;
+  max-width: 1000px;
+  width: 100%;
+}
+.operator-summary {
+  cursor: pointer;
+  font-size: 0.72em;
+  list-style: none;
+}
+.operator-summary::-webkit-details-marker { display: none; }
+.operator-summary:hover { background: rgba(56, 139, 253, 0.08); }
+.operator-summary:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
+.operator-summary .summary-value { font-weight: bold; }
+.operator-summary .operator-name::before {
+  color: #8b949e;
+  content: "▸";
+  display: inline-block;
+  margin-right: 0.5em;
+  width: 0.7em;
+}
+.operator-panel[open] .operator-name::before { content: "▾"; }
+.operator-summary .faster { color: #3fb950; }
+.operator-summary .slower { color: #f85149; }
+.operator-summary .neutral { color: #bc8cff; }
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 1.2em;
+  font-size: 0.85em;
+}
+.filter .filter-title { color: #c9d1d9; font-weight: bold; }
+.filter label { display: inline-flex; align-items: center; gap: 0.35em; cursor: pointer; }
+.filter label input { accent-color: #58a6ff; }
+.filter #nameFilter,
+.filter #typeFilter,
+.filter #domainFilter {
+  background: #0d1117;
+  border: 1px solid rgba(139, 148, 158, 0.4);
+  border-radius: 6px;
+  color: #c9d1d9;
+  font-size: 0.85em;
+  padding: 0.3em 0.5em;
+  min-width: 12em;
+}
+.filter #typeFilter,
+.filter #domainFilter { min-width: 10em; }
+.filter #nameFilter:focus-visible,
+.filter #typeFilter:focus-visible,
+.filter #domainFilter:focus-visible { outline: 2px solid #58a6ff; outline-offset: -1px; }
+.filter #filterCount { color: #8b949e; margin-left: auto; }
+.operator-details {
+  border-top: 1px solid rgba(139, 148, 158, 0.2);
+  padding: 0.8em 1em 1em;
+}
+.table-wrap { overflow-x: auto; }
+table.benchmark { border-collapse: collapse; width: 100%; font-size: 0.85em; }
+table.benchmark th, table.benchmark td {
+  border-bottom: 1px solid rgba(139, 148, 158, 0.2);
+  padding: 0.4em 0.6em;
+  text-align: right;
+  white-space: nowrap;
+}
+table.benchmark th { color: #8b949e; font-weight: normal; }
+table.benchmark th:first-child, table.benchmark td:first-child,
+table.benchmark th:nth-child(2), table.benchmark td:nth-child(2) { text-align: left; }
+table.benchmark th.sortable { cursor: pointer; user-select: none; }
+table.benchmark th.sortable:hover { color: #c9d1d9; }
+table.benchmark th.sortable:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
+table.benchmark th[aria-sort="ascending"]::after { content: " ▲"; }
+table.benchmark th[aria-sort="descending"]::after { content: " ▼"; }
+table.benchmark td.faster { color: #3fb950; font-weight: bold; }
+table.benchmark td.slower { color: #f85149; font-weight: bold; }
+table.benchmark td.neutral { color: #bc8cff; font-weight: bold; }
+table.benchmark td.failed { color: #f85149; cursor: help; }
+table.benchmark tbody tr:hover { background: rgba(56, 139, 253, 0.08); }
+.example-error {
+  color: #f85149;
+  font-size: 0.85em;
+  margin: 0 0 0.6em;
+  white-space: pre-wrap;
+}
+.message {
+  max-width: 1000px;
+  margin: 0 auto 1em;
+  padding: 0.6em 1em;
+  border-radius: 8px;
+  font-size: 0.9em;
+  display: none;
+}
+.message.visible { display: block; }
+.message.info { background: rgba(56, 139, 253, 0.12); border: 1px solid rgba(56, 139, 253, 0.4); color: #79c0ff; }
+.message.error { background: rgba(248, 81, 73, 0.12); border: 1px solid rgba(248, 81, 73, 0.5); color: #f85149; }
+.legend { font-size: 0.8em; color: #8b949e; margin-top: 0.6em; display: flex; flex-wrap: wrap; gap: 1em; }
+.legend .swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin-right: 0.3em; vertical-align: middle; }
+.legend .swatch.faster { background: #3fb950; }
+.legend .swatch.slower { background: #f85149; }
+.legend .swatch.neutral { background: #bc8cff; }
+@media (max-width: 720px) {
+  .operator-header { display: none !important; }
+  .operator-summary { grid-template-columns: 1fr 1fr; }
+  .operator-summary .operator-name { grid-column: 1 / -1; }
+  .filter #filterCount { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="nav">
+    <a href="../../index.html">&larr; back to home</a> &middot;
+    <a href="../benchmark-methodology.html">methodology</a>
+  </div>
+  <h1>onnx-light-cpu &mdash; benchmark</h1>
+  <p class="intro">
+    Processing time comparison between
+    <a href="https://onnxruntime.ai/"><code>onnxruntime</code></a> and
+    <a href="../../docs/onnx-light-cpu/index.html"><code>onnx&#8209;light&#8209;cpu</code></a>
+    (onnx&#8209;light's reference evaluator with the SIMD-accelerated CPU kernels
+    registered) on the benchmark
+    <a href="../../docs/onnx-light-cpu/auto_examples/index.html">examples</a>
+    shipped by <code>onnx&#8209;light&#8209;cpu</code>, plus the benchmark-sized
+    <em>big models</em> exposed by <code>onnx&#8209;light</code>. Each gallery
+    example exercises an operator over a range of inputs and shows
+    <code>numpy</code> as a baseline; each big model is a single larger graph
+    from onnx&#8209;light's benchmark corpus. Backends run in separate global
+    phases with their default spin policies. Every measurement runs up to
+    <strong id="nWarmupLabel">CPU-scaled</strong> warm-up calls (not timed) and
+    up to <strong id="nMeasureLabel">CPU-scaled</strong> timed repetitions.
+    Each phase stops after <strong id="maxRepeatTimeLabel">1</strong> second of
+    cumulative execution.
+    <strong>speed-up (cpu)</strong> = <code>onnxruntime</code> /
+    <code>onnx&#8209;light&#8209;cpu</code>: values&nbsp;&gt;&nbsp;1 mean
+    onnx&#8209;light&#8209;cpu is faster than onnxruntime. Select an operator
+    summary row to expand its detailed measurements. The average speed-up is
+    <code>sum(onnxruntime latency) / sum(onnx-light-cpu latency)</code>.
+    A measurement a backend could not produce shows <strong>failed</strong>;
+    hover it to read the recorded error.
+  </p>
+</header>
+<div class="notice" style="max-width:1000px;width:100%;margin:0 auto 1em;padding:0.5em 1em;border-radius:8px;background:rgba(210,153,34,0.12);border:1px solid rgba(210,153,34,0.5);color:#d29922;font-size:0.85em;text-align:center;box-sizing:border-box;">⚠ The results displayed on this page are indicative and experimental.</div>
+
+<div id="message" class="message info"></div>
+
+<div id="metaPanel" class="panel" style="display:none;">
+  <div class="meta">
+    Latest campaign recorded on <strong id="metaDate"></strong>.
+    <span id="metaSimd"></span>
+    <span id="metaVersions"></span>
+  </div>
+</div>
+
+<div id="filterPanel" class="panel" style="display:none;">
+  <div class="filter">
+    <span class="filter-title">Filter operators:</span>
+    <label title="Filter operators by name (case-insensitive)">
+      <input type="search" id="nameFilter" placeholder="operator name…" autocomplete="off" />
+    </label>
+    <label title="Filter operators by first input element type">
+      <select id="typeFilter">
+        <option value="">all input types</option>
+      </select>
+    </label>
+    <label title="Filter operators by domain">
+      <select id="domainFilter">
+        <option value="">all domains</option>
+      </select>
+    </label>
+    <label title="Keep operators with at least one test slower than onnxruntime">
+      <input type="checkbox" id="slowFilter" />
+      <span>slow tests only (speed-up &lt; 1)</span>
+    </label>
+    <span id="filterCount"></span>
+  </div>
+</div>
+
+<div id="operatorHeader" class="operator-header" style="display:none;">
+  <span>operator</span>
+  <span>input types</span>
+  <span>date / SIMD</span>
+  <span>machine</span>
+  <span>average speed-up</span>
+  <span>best speed-up</span>
+  <span>worst speed-up</span>
+  <span>domain</span>
+</div>
+<div id="examples"></div>
+
+<script>
+const JSON_URL = "https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light-cpu/examples_benchmark.json";
+
+const BACKEND_LABELS = {
+  numpy: "numpy",
+  onnx_light_cpu: "onnx-light-cpu",
+  onnxruntime: "onnxruntime",
+};
+
+function showMessage(text, kind) {
+  const msg = document.getElementById("message");
+  msg.textContent = text;
+  msg.className = "message visible " + (kind || "info");
+}
+
+function hideMessage() {
+  document.getElementById("message").className = "message";
+}
+
+function fmtMs(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  if (value >= 100) return value.toFixed(1);
+  if (value >= 1) return value.toFixed(2);
+  return value.toFixed(4);
+}
+
+function fmtSpeedup(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return value.toFixed(2) + "×";
+}
+
+function formatBenchmarkDate(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return "—";
+  return date.toISOString().slice(0, 10);
+}
+
+function renderMeta(payload) {
+  document.getElementById("metaPanel").style.display = "block";
+  document.getElementById("metaDate").textContent = payload.date
+    ? formatBenchmarkDate(payload.date)
+    : "(unknown date)";
+  if (payload.n_warmup !== undefined) {
+    document.getElementById("nWarmupLabel").textContent = payload.n_warmup;
+  }
+  if (payload.n_measure !== undefined) {
+    document.getElementById("nMeasureLabel").textContent = payload.n_measure;
+  }
+  if (payload.max_repeat_time_s !== undefined) {
+    document.getElementById("maxRepeatTimeLabel").textContent =
+      payload.max_repeat_time_s;
+  }
+  const simd = document.getElementById("metaSimd");
+  if (payload.simd_name) {
+    simd.innerHTML = "CPU SIMD level: <strong>" + payload.simd_name + "</strong>.";
+  }
+  const versions = payload.versions || {};
+  const keys = Object.keys(versions).sort();
+  if (keys.length) {
+    const parts = keys.map(k => k + " " + versions[k]);
+    document.getElementById("metaVersions").textContent = "Versions: " + parts.join(", ") + ".";
+  }
+}
+
+function speedupClass(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return "";
+  if (value >= 0.9 && value < 1) return "neutral";
+  return value >= 1 ? "faster" : "slower";
+}
+
+function firstInputTensor(row) {
+  const value = (row.inputs !== undefined && row.inputs !== null)
+    ? row.inputs
+    : (row.input_type !== undefined && row.input_type !== null)
+      ? row.input_type
+      : row.size;
+  const raw = (value === undefined || value === null) ? "" : String(value);
+  return raw.split(",")[0].trim();
+}
+
+// Element type of the first input, e.g. "float32" for "float32[16x16],
+// float32[16x16]". Older payloads store the whole signature in `input_type`;
+// firstInputTensor handles both layouts.
+function firstInputType(row) {
+  const first = firstInputTensor(row).split("[")[0].trim();
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(first) ? first : "";
+}
+
+function makeSortable(table) {
+  const headers = Array.from(table.querySelectorAll("thead th"));
+  headers.forEach((header, column) => {
+    header.classList.add("sortable");
+    header.tabIndex = 0;
+    header.title = "Sort by " + header.textContent;
+    const sort = () => {
+      const ascending = header.dataset.direction !== "asc";
+      headers.forEach(other => {
+        delete other.dataset.direction;
+        other.removeAttribute("aria-sort");
+      });
+      header.dataset.direction = ascending ? "asc" : "desc";
+      header.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      const tbody = table.tBodies[0];
+      const rows = Array.from(tbody.rows).map((row, index) => ({ row, index }));
+      const numeric = header.dataset.sortType === "number";
+      rows.sort((left, right) => {
+        const leftValue = left.row.cells[column].dataset.sortValue || "";
+        const rightValue = right.row.cells[column].dataset.sortValue || "";
+        let comparison;
+        if (numeric) {
+          const leftNumber = leftValue === "" ? null : Number(leftValue);
+          const rightNumber = rightValue === "" ? null : Number(rightValue);
+          if (leftNumber === null) comparison = rightNumber === null ? 0 : 1;
+          else if (rightNumber === null) comparison = -1;
+          else comparison = leftNumber - rightNumber;
+        } else {
+          comparison = leftValue.localeCompare(rightValue, undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+        }
+        return (ascending ? comparison : -comparison) || left.index - right.index;
+      });
+      rows.forEach(item => tbody.appendChild(item.row));
+    };
+    header.addEventListener("click", sort);
+    header.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        sort();
+      }
+    });
+  });
+}
+
+function renderExample(example, fallbackDate, fallbackSimdName) {
+  const panel = document.createElement("details");
+  panel.className = "panel operator-panel";
+
+  const benchmarkDate = example.date || fallbackDate;
+  const simdName = example.simd_name || fallbackSimdName;
+  const summary = example.summary || {};
+  const inputTypes = [...new Set(
+    (example.rows || []).map(firstInputType).filter(Boolean)
+  )].join(", ");
+  const summaryRow = document.createElement("summary");
+  summaryRow.className = "operator-summary";
+  const summaryValues = [
+    ["operator", example.op || example.title || example.name, "operator-name"],
+    ["input types", inputTypes || "—", ""],
+    ["date / SIMD", formatBenchmarkDate(benchmarkDate) + " / " +
+      (simdName || "not recorded"), ""],
+    ["machine", example.machine || "not recorded", ""],
+    ["average speed-up", fmtSpeedup(summary.avg_speedup_cpu),
+      speedupClass(summary.avg_speedup_cpu)],
+    ["best speed-up", fmtSpeedup(summary.max_speedup_cpu),
+      speedupClass(summary.max_speedup_cpu)],
+    ["worst speed-up", fmtSpeedup(summary.min_speedup_cpu),
+      speedupClass(summary.min_speedup_cpu)],
+    ["domain", example.domain || "ai.onnx", ""],
+  ];
+  summaryValues.forEach(([, value, cls]) => {
+    const cell = document.createElement("span");
+    cell.className = "summary-value" + (cls ? " " + cls : "");
+    cell.textContent = value;
+    summaryRow.appendChild(cell);
+  });
+
+  if (summary.cpu_error) {
+    summaryRow.title = "onnx-light-cpu measured no input: " + summary.cpu_error;
+  }
+
+  panel.appendChild(summaryRow);
+
+  const details = document.createElement("div");
+  details.className = "operator-details";
+  const desc = document.createElement("p");
+  desc.className = "example-desc";
+  desc.textContent = (example.title || example.name) + " — measured across " +
+    ((example.rows || []).length) + " inputs.";
+  if (example.source) {
+    const source = document.createElement("code");
+    source.textContent = example.source;
+    desc.appendChild(document.createTextNode(" Source: "));
+    desc.appendChild(source);
+    desc.appendChild(document.createTextNode("."));
+  }
+  details.appendChild(desc);
+
+  if (summary.cpu_error) {
+    const failure = document.createElement("p");
+    failure.className = "example-error";
+    failure.textContent =
+      "onnx-light-cpu measured no input for this operator: " + summary.cpu_error;
+    details.appendChild(failure);
+  }
+
+  const backends = Array.isArray(example.backends) && example.backends.length
+    ? example.backends
+    : ["numpy", "onnx_light_cpu", "onnxruntime"];
+
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  const table = document.createElement("table");
+  table.className = "benchmark";
+
+  const thead = document.createElement("thead");
+  const htr = document.createElement("tr");
+  const nameTh = document.createElement("th");
+  nameTh.textContent = "test name";
+  htr.appendChild(nameTh);
+  const typeTh = document.createElement("th");
+  typeTh.textContent = "first input tensor";
+  htr.appendChild(typeTh);
+  const dateTh = document.createElement("th");
+  dateTh.textContent = "date";
+  htr.appendChild(dateTh);
+  const spTh = document.createElement("th");
+  spTh.textContent = "speed-up (cpu)";
+  spTh.dataset.sortType = "number";
+  htr.appendChild(spTh);
+  backends.forEach(b => {
+    const th = document.createElement("th");
+    th.innerHTML = (BACKEND_LABELS[b] || b) + " (ms)";
+    th.dataset.sortType = "number";
+    htr.appendChild(th);
+  });
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  (example.rows || []).forEach(row => {
+    const tr = document.createElement("tr");
+    const nameTd = document.createElement("td");
+    if (row.test_name) {
+      const code = document.createElement("code");
+      code.textContent = row.test_name;
+      nameTd.appendChild(code);
+      nameTd.dataset.sortValue = row.test_name;
+    } else {
+      nameTd.textContent = "—";
+    }
+    tr.appendChild(nameTd);
+    const typeTd = document.createElement("td");
+    const inputTensor = firstInputTensor(row);
+    if (inputTensor) {
+      const code = document.createElement("code");
+      code.textContent = inputTensor;
+      typeTd.appendChild(code);
+      typeTd.dataset.sortValue = inputTensor;
+    } else {
+      typeTd.textContent = "—";
+    }
+    tr.appendChild(typeTd);
+    const dateTd = document.createElement("td");
+    dateTd.textContent = formatBenchmarkDate(benchmarkDate);
+    dateTd.dataset.sortValue = dateTd.textContent === "—" ? "" : dateTd.textContent;
+    tr.appendChild(dateTd);
+    const spTd = document.createElement("td");
+    spTd.textContent = fmtSpeedup(row.speedup_cpu);
+    spTd.className = speedupClass(row.speedup_cpu);
+    if (row.speedup_cpu !== null && row.speedup_cpu !== undefined) {
+      spTd.dataset.sortValue = row.speedup_cpu;
+    }
+    tr.appendChild(spTd);
+    backends.forEach(b => {
+      const td = document.createElement("td");
+      const value = row[b + "_ms"];
+      const error = row[b + "_error"];
+      if (value !== null && value !== undefined) {
+        td.textContent = fmtMs(value);
+        td.dataset.sortValue = value;
+      } else if (error) {
+        // A missing measurement always tells why it is missing.
+        td.textContent = "failed";
+        td.title = error;
+        td.className = "failed";
+      } else {
+        td.textContent = "—";
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  makeSortable(table);
+  wrap.appendChild(table);
+  details.appendChild(wrap);
+
+  const legend = document.createElement("div");
+  legend.className = "legend";
+  legend.innerHTML =
+    '<span><span class="swatch faster"></span>onnx-light-cpu faster than onnxruntime</span>' +
+    '<span><span class="swatch neutral"></span>within 10% of onnxruntime (speed-up in [0.9, 1[)</span>' +
+    '<span><span class="swatch slower"></span>onnx-light-cpu slower than onnxruntime</span>';
+  details.appendChild(legend);
+  panel.appendChild(details);
+
+  return panel;
+}
+
+function setupFilter(rendered) {
+  const filterPanel = document.getElementById("filterPanel");
+  filterPanel.style.display = "block";
+  const nameInput = document.getElementById("nameFilter");
+  const typeSelect = document.getElementById("typeFilter");
+  const domainSelect = document.getElementById("domainFilter");
+  const slowCheck = document.getElementById("slowFilter");
+  const count = document.getElementById("filterCount");
+  const inputTypes = [...new Set(rendered.flatMap(item => item.inputTypes))]
+    .sort((a, b) => a.localeCompare(b));
+  inputTypes.forEach(inputType => {
+    const option = document.createElement("option");
+    option.value = inputType;
+    option.textContent = inputType;
+    typeSelect.appendChild(option);
+  });
+  const domains = [...new Set(rendered.map(item => item.domain))]
+    .sort((a, b) => a.localeCompare(b));
+  domains.forEach(domain => {
+    const option = document.createElement("option");
+    option.value = domain;
+    option.textContent = domain;
+    domainSelect.appendChild(option);
+  });
+  function apply() {
+    const term = nameInput.value.trim().toLowerCase();
+    const inputType = typeSelect.value;
+    const domain = domainSelect.value;
+    let shown = 0;
+    rendered.forEach(({ panel, name, inputTypes: panelInputTypes,
+                        domain: panelDomain, hasSlow }) => {
+      const nameMatch = term === "" || name.includes(term);
+      const typeMatch = inputType === "" || panelInputTypes.includes(inputType);
+      const domainMatch = domain === "" || panelDomain === domain;
+      const slowMatch = !slowCheck.checked || hasSlow;
+      const match = nameMatch && typeMatch && domainMatch && slowMatch;
+      panel.style.display = match ? "" : "none";
+      if (match) shown += 1;
+    });
+    count.textContent = shown + " / " + rendered.length + " operators shown";
+  }
+  nameInput.addEventListener("input", apply);
+  typeSelect.addEventListener("change", apply);
+  domainSelect.addEventListener("change", apply);
+  slowCheck.addEventListener("change", apply);
+  apply();
+}
+
+fetch(JSON_URL, { cache: "no-store" })
+  .then(r => {
+    if (r.status === 404) {
+      showMessage(
+        "No benchmark snapshot available yet. The JSON file will appear once " +
+        "the 'DATA onnx-light-cpu benchmark' workflow has published its first run.",
+        "info"
+      );
+      return null;
+    }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  })
+  .then(payload => {
+    if (!payload) return;
+    const examples = Array.isArray(payload.examples)
+      ? payload.examples.filter(example => example.machine)
+      : [];
+    if (examples.length === 0) {
+      showMessage(
+        "The benchmark snapshot is empty. The dashboard will populate " +
+        "automatically once the recording workflow produces measurements.",
+        "info"
+      );
+      return;
+    }
+    hideMessage();
+    renderMeta(payload);
+    document.getElementById("operatorHeader").style.display = "grid";
+    const container = document.getElementById("examples");
+    const rendered = [];
+    /* Panels are listed in operator order (name as tie-breaker). */
+    const sorted = examples.slice().sort((a, b) => {
+      const opA = String(a.op || a.title || a.name || "").toLowerCase();
+      const opB = String(b.op || b.title || b.name || "").toLowerCase();
+      if (opA !== opB) return opA.localeCompare(opB);
+      return String(a.name || "").toLowerCase()
+        .localeCompare(String(b.name || "").toLowerCase());
+    });
+    sorted.forEach(ex => {
+      const panel = renderExample(ex, payload.date, payload.simd_name);
+      container.appendChild(panel);
+      const name = String(ex.op || ex.title || ex.name || "").toLowerCase();
+      const domain = ex.domain || "ai.onnx";
+      const inputTypes = [...new Set(
+        (ex.rows || []).map(firstInputType).filter(Boolean)
+      )];
+      const hasSlow = (ex.rows || []).some(row =>
+        row.speedup_cpu !== null && row.speedup_cpu !== undefined &&
+        !Number.isNaN(row.speedup_cpu) && row.speedup_cpu < 1
+      );
+      rendered.push({ panel, name, inputTypes, domain, hasSlow });
+    });
+    setupFilter(rendered);
+  })
+  .catch(err => {
+    showMessage("Failed to load data: " + (err && err.message ? err.message : err), "error");
+  });
+</script>
+<footer class="data-updated" data-source="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light-cpu/examples_benchmark.json" style="margin:1.5em auto 0.5em;font-size:0.75em;color:#8b949e;text-align:center;display:none;"></footer>
+<script src="../../assets/last-updated.js"></script>
+</body>
+</html>

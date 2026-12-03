@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>AVX2 FP32/FP64 GEMM and MatMul Gap Closure &#8212; onnx-light-cpu 0.2.9 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=75c7c72ae941e8b558d8" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/v/dt/dt-2.3.5/datatables.min.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/byop.css?v=3ec7badb" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=75c7c72ae941e8b558d8"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8" />
+
+    <script src="../../_static/jquery.js?v=5d32c60e"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+    <script src="../../_static/documentation_options.js?v=14672bda"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=f281be69"></script>
+    <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script src="https://cdn.datatables.net/v/dt/dt-2.3.5/datatables.min.js"></script>
+    <script src="../../_static/activate_datatables.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'next_steps/2026/2026_09_avx2_gemm_matmul';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="icon" href="../../_static/logo.svg"/>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+    <link rel="next" title="Qwen3 CPU Inference Critical Path" href="2026_08_qwen3_inference.html" />
+    <link rel="prev" title="Next Steps" href="../index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+    <meta name="docbuild:last-update" content="Nov 18, 2026"/>
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../getting_started.html">
+    Getting Started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../design/index.html">
+    Design
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../byop.html">
+    ByOp
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../examples.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../index.html">
+    Next Steps
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/xadupre/onnx-light-cpu" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../getting_started.html">
+    Getting Started
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../design/index.html">
+    Design
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../byop.html">
+    ByOp
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api/index.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../examples.html">
+    Examples
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="../index.html">
+    Next Steps
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/xadupre/onnx-light-cpu" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><ul class="current nav bd-sidenav">
+<li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">AVX2 FP32/FP64 GEMM and MatMul Gap Closure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_qwen3_inference.html">Qwen3 CPU Inference Critical Path</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_qwen3_operator_slice.html">Qwen3 Non-MatMulNBits Operator Slice</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_avx2_activation_normalization.html">AVX2 Activation and Normalization Gap Closure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_qwen3_missing_kernels.html">Qwen3 Missing-Kernel Implementation Plan</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_conv.html">Conv Performance Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_unary_elementwise.html">Unary Elementwise Performance Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_elementwise_kernel_tuning.html">Processor-Aware Tuning for Abs, Exp, Log, and Not</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_svm.html">SVM Classification and Regression Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_08_kv_cache.html">Persistent KV Cache and Decode Performance Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_avx2_performance.html">AVX2 Kernel Performance Follow-up</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_avx2_diagnostic_baseline.html">AVX2 Isolated-Runtime Diagnostic Baseline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="2026_09_avx2_matrix_kernel_improvements.html">AVX2 Matrix Kernel Improvements</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="index.html">Completed Plans — 2026</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_gemm_matmul.html">Gemm and MatMul Performance Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_attention.html">Attention Performance Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_exp_log_parity.html">Exp and Log ONNX Runtime Parity Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_binary_elementwise.html">Binary Elementwise and Broadcasting Performance Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_binary_elementwise_performance.html">Binary Elementwise Performance Follow-up</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_tree_ensemble.html">Tree Ensemble Classification and Regression Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_runtime_execution_controls.html">Runtime Execution Controls Roadmap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_processor_performance_profile.html">Processor Memory and Compute Performance Profile</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_registered_kernel_documentation.html">Registered kernel documentation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_kernel_performance_improvements.html">Recent Kernel Performance Improvements</a></li>
+<li class="toctree-l2"><a class="reference internal" href="2026_08_com_microsoft_domain.html">com.microsoft Domain Support</a></li>
+</ul>
+</details></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Next Steps</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">AVX2 FP32/FP64 GEMM and MatMul Gap Closure</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="avx2-fp32-fp64-gemm-and-matmul-gap-closure">
+<h1>AVX2 FP32/FP64 GEMM and MatMul Gap Closure<a class="headerlink" href="#avx2-fp32-fp64-gemm-and-matmul-gap-closure" title="Link to this heading">#</a></h1>
+<dl class="field-list simple">
+<dt class="field-odd">Date<span class="colon">:</span></dt>
+<dd class="field-odd"><p>2026-09</p>
+</dd>
+<dt class="field-even">Updated<span class="colon">:</span></dt>
+<dd class="field-even"><p>2026-10-26</p>
+</dd>
+</dl>
+<p><strong>in progress</strong></p>
+<p>This September report also includes an <a class="reference internal" href="#october-2026-matmul-follow-up-988">October 2026 MatMul follow-up (#988)</a>
+with updated measurements and implementation decisions.</p>
+<section id="objective">
+<h2>Objective<a class="headerlink" href="#objective" title="Link to this heading">#</a></h2>
+<p>Issue <a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/issues/633">#633</a> asks for
+the dominant AVX2 FP32/FP64 <code class="docutils literal notranslate"><span class="pre">Gemm</span></code>/<code class="docutils literal notranslate"><span class="pre">MatMul</span></code> gaps against ONNX Runtime to be
+measured and closed under an
+<code class="docutils literal notranslate"><span class="pre">-DONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2</span></code> ceiling build, covering square,
+transformer-projection, batched, skinny-M, skinny-N, large-K, transpose,
+bias, dynamic-B, and <code class="docutils literal notranslate"><span class="pre">N=1..7</span></code> tail cases, without touching AVX-512
+dispatch/heuristics or compact/Attention code.</p>
+</section>
+<section id="baseline-methodology-and-its-sandbox-limitation">
+<h2>Baseline methodology and its sandbox limitation<a class="headerlink" href="#baseline-methodology-and-its-sandbox-limitation" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">tools/benchmark_gemm_parity.py</span></code> is the canonical parity gate, but it
+imports <code class="docutils literal notranslate"><span class="pre">onnx_light</span></code> (the sibling <code class="docutils literal notranslate"><span class="pre">onnx-light</span></code> checkout) to build the
+reference graphs and run the <code class="docutils literal notranslate"><span class="pre">ReferenceEvaluator</span></code>/kernel-usage instrumentation.
+That checkout is not available in this sandbox, so the canonical gate could
+not be executed here. To still gather evidence, this pass used two
+independent, narrower substitutes on an AVX2+AVX-512-capable 4-core host:</p>
+<ul class="simple">
+<li><p>An AVX2-ceiling Release build
+(<code class="docutils literal notranslate"><span class="pre">-DONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2</span> <span class="pre">-DONNX_LIGHT_CPU_WITH_ONNX_LIGHT=OFF</span></code>)
+linked into a standalone timing harness that calls <code class="docutils literal notranslate"><span class="pre">GemmFloat32</span></code>/
+<code class="docutils literal notranslate"><span class="pre">GemmFloat64</span></code> directly (no onnx-light dependency), covering the priority
+shape corpus from <code class="docutils literal notranslate"><span class="pre">tools/benchmark_gemm_parity.py</span></code> at one thread and with
+a naive per-call thread-spawning executor standing in for the “available
+physical-core policy”.</p></li>
+<li><p>A plain <code class="docutils literal notranslate"><span class="pre">onnx</span></code> + <code class="docutils literal notranslate"><span class="pre">onnxruntime</span></code> (pip) Python script building single-node
+<code class="docutils literal notranslate"><span class="pre">Gemm</span></code> graphs and timing <code class="docutils literal notranslate"><span class="pre">InferenceSession.run</span></code> with
+<code class="docutils literal notranslate"><span class="pre">intra_op_num_threads=1</span></code> for the same shapes.</p></li>
+</ul>
+<p>The important caveat: upstream ONNX Runtime has no supported way to cap its
+own CPU execution provider to AVX2 at runtime (confirmed - this would require
+rebuilding ONNX Runtime with AVX-512 disabled at compile time). This host
+supports AVX-512, so the ORT numbers below reflect ORT’s AVX-512 MLAS
+kernels, not an AVX2-vs-AVX2 comparison. Any gap on square/wide-projection
+shapes below is therefore expected to include a genuine ISA-width component
+(8 vs 16 lanes) that this issue explicitly excludes from scope (“do not
+change AVX-512 dispatch”). Closing that portion would require either a
+genuinely AVX2-only host or an ONNX Runtime build with AVX-512 compiled out,
+neither of which this sandbox provides.</p>
+</section>
+<section id="baseline-findings-avx2-ceiling-single-thread-this-host">
+<h2>Baseline findings (AVX2 ceiling, single thread, this host)<a class="headerlink" href="#baseline-findings-avx2-ceiling-single-thread-this-host" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 35.1%" />
+<col style="width: 21.6%" />
+<col style="width: 21.6%" />
+<col style="width: 21.6%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>onnx-light-cpu f32</p></th>
+<th class="head"><p>ONNX Runtime (AVX-512) f32</p></th>
+<th class="head"><p>Ratio</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">direct</span></code> (32x128x16)</p></td>
+<td><p>34.4 GFLOPS</p></td>
+<td><p>16.6 GFLOPS</p></td>
+<td><p>2.07x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tiny_dynamic</span></code> (1x64x64)</p></td>
+<td><p>2.8 GFLOPS</p></td>
+<td><p>2.3 GFLOPS</p></td>
+<td><p>1.20x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_128</span></code></p></td>
+<td><p>91.4 GFLOPS</p></td>
+<td><p>176.2 GFLOPS</p></td>
+<td><p>0.52x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_512</span></code></p></td>
+<td><p>100.7 GFLOPS</p></td>
+<td><p>195.1 GFLOPS</p></td>
+<td><p>0.52x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_1024</span></code></p></td>
+<td><p>101.9 GFLOPS</p></td>
+<td><p>171.3 GFLOPS</p></td>
+<td><p>0.59x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_m</span></code> (1x1024x1024)</p></td>
+<td><p>10.2 GFLOPS</p></td>
+<td><p>14.1 GFLOPS</p></td>
+<td><p>0.72x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_n</span></code> (1024x1x1024)</p></td>
+<td><p>14.7 GFLOPS</p></td>
+<td><p>14.1 GFLOPS</p></td>
+<td><p>1.05x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">large_k</span></code> (32x32x4096)</p></td>
+<td><p>82.7 GFLOPS</p></td>
+<td><p>138.2 GFLOPS</p></td>
+<td><p>0.60x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">split_k</span></code> (2x2x4096)</p></td>
+<td><p>5.0 GFLOPS</p></td>
+<td><p>2.6 GFLOPS</p></td>
+<td><p>1.96x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trans_a</span></code> (128x128x128)</p></td>
+<td><p>84.5 GFLOPS</p></td>
+<td><p>155.5 GFLOPS</p></td>
+<td><p>0.54x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trans_b</span></code> (128x128x128)</p></td>
+<td><p>94.5 GFLOPS</p></td>
+<td><p>150.5 GFLOPS</p></td>
+<td><p>0.63x</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transformer_projection</span></code> (128x3072x768)</p></td>
+<td><p>98.5 GFLOPS</p></td>
+<td><p>163.0 GFLOPS</p></td>
+<td><p>0.60x</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transformer_down_projection</span></code> (128x768x3072)</p></td>
+<td><p>97.9 GFLOPS</p></td>
+<td><p>178.2 GFLOPS</p></td>
+<td><p>0.55x</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The single-core AVX2 microkernel (<code class="docutils literal notranslate"><span class="pre">GemmMicroTile_AVX2FMA_F32Impl</span></code>/
+<code class="docutils literal notranslate"><span class="pre">...F64Impl</span></code> in
+<code class="docutils literal notranslate"><span class="pre">ml_cpu_compute/src/math/gemm/avx2/gemm_avx2_fma.cc</span></code>) already
+reaches roughly 78-80% of this host’s theoretical AVX2 FMA peak
+(2 FMA ports x 8 lanes x 2 flops/FMA) on square/projection/transpose shapes,
+and the float64 path shows the same efficiency against its own peak. GEMV-like
+<code class="docutils literal notranslate"><span class="pre">skinny_m</span></code>/<code class="docutils literal notranslate"><span class="pre">skinny_n</span></code> shapes are memory-bandwidth bound (streaming the
+full <code class="docutils literal notranslate"><span class="pre">B</span></code>/<code class="docutils literal notranslate"><span class="pre">A</span></code> operand once) and already reach or exceed the measured ORT
+number; <code class="docutils literal notranslate"><span class="pre">split_k</span></code> and <code class="docutils literal notranslate"><span class="pre">direct</span></code>/<code class="docutils literal notranslate"><span class="pre">tiny_dynamic</span></code> (call-overhead-dominated
+tiny shapes) are already ahead of ORT here. The remaining gap is concentrated
+in square/projection/transpose shapes and tracks the AVX2-vs-AVX-512 lane
+width, not an under-tuned AVX2 code path: register blocking
+(<code class="docutils literal notranslate"><span class="pre">kGemmAVX2MR</span></code> = 6 rows x 16 columns), K-unrolling by 4, prefetching, and
+per-microarchitecture register-row selection (Intel Core vs AMD Zen, see
+<code class="docutils literal notranslate"><span class="pre">SelectGemmRegisterRowsForMicroarchitecture</span></code> in
+<code class="docutils literal notranslate"><span class="pre">ml_cpu_compute/src/math/gemm/gemm_blocking.cc</span></code>) were already in place
+before this pass.</p>
+<p>A naive multi-thread scaling probe (thread-per-call executor, 4 physical
+cores) showed close to 2x scaling on <code class="docutils literal notranslate"><span class="pre">square_1024</span></code>/<code class="docutils literal notranslate"><span class="pre">transformer_projection</span></code>
+(consistent with a partially memory-bandwidth-bound workload on this host)
+and a regression for very small shapes such as <code class="docutils literal notranslate"><span class="pre">square_128</span></code> whose serial
+runtime (about 47 microseconds) is smaller than the thread-creation/join cost
+of the naive harness executor. That regression is judged to be a benchmark-
+harness artifact (the real embedding runtime supplies its own persistent
+thread pool, and <code class="docutils literal notranslate"><span class="pre">SelectGemmParticipantCount</span></code> already caps <code class="docutils literal notranslate"><span class="pre">square_128</span></code>
+at 2 participants, not 4) rather than evidence of a fixable admission-control
+bug, so no participant-limit change was made without a persistent-pool
+measurement to confirm it.</p>
+</section>
+<section id="status">
+<h2>Status<a class="headerlink" href="#status" title="Link to this heading">#</a></h2>
+<p>No AVX2-specific microkernel, packing, blocking, or scheduling change is
+included in this pass: the measured evidence available in this sandbox does
+not demonstrate a fixable AVX2 regression separate from the AVX2-vs-AVX-512
+lane-width difference, and the issue’s own instruction is to “optimize only
+bottlenecks demonstrated by the baseline.” <code class="docutils literal notranslate"><span class="pre">test_gemm_kernel</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_gemm_plan</span></code> continue to pass unchanged under the AVX2 ceiling build.</p>
+<p>Remaining work requires the dedicated-machine setup used by prior roadmap
+items (see <a class="reference internal" href="2026_08_gemm_matmul.html"><span class="doc">the Gemm/MatMul roadmap</span></a>): an
+<code class="docutils literal notranslate"><span class="pre">onnx-light</span></code> checkout to run <code class="docutils literal notranslate"><span class="pre">tools/benchmark_gemm_parity.py</span></code> directly,
+and either a genuinely AVX2-only host or an ONNX Runtime build with AVX-512
+compiled out, so the reported ratios reflect an AVX2-vs-AVX2 comparison
+instead of AVX2-vs-AVX-512.</p>
+</section>
+<section id="october-2026-matmul-follow-up-988">
+<h2>October 2026 MatMul follow-up (#988)<a class="headerlink" href="#october-2026-matmul-follow-up-988" title="Link to this heading">#</a></h2>
+<p>The investigation above describes the September pass, not the current
+implementation. On 2026-10-25, the eight cases in
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/issues/988">issue #988</a> were
+remeasured on an AMD EPYC 7763, which supports AVX2/FMA/F16C but not AVX-512.
+All eight gaps reproduced in both pinned baseline campaigns below. An
+unpinned two-thread run did not reproduce the FP32 128-square gap, illustrating
+why the original dashboard numbers cannot be treated as a stable baseline.</p>
+<section id="environment-and-protocol">
+<h3>Environment and protocol<a class="headerlink" href="#environment-and-protocol" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Shared Linux VM: four logical processors, two physical cores; process affinity
+restricted to logical CPUs <code class="docutils literal notranslate"><span class="pre">0,2</span></code> (one sibling per core) for both backends.
+This is still a shared runner, not dedicated hardware.</p></li>
+<li><p>Original parity campaign: onnx-light-cpu 0.2.0 baseline production sources
+<code class="docutils literal notranslate"><span class="pre">86c8762be5bb0c01459c1998f5daf8dc70e268fa</span></code>; optimized sources
+<code class="docutils literal notranslate"><span class="pre">83952ac5da670ddeb7431565f3c5e87f5d967d90</span></code>. These Python/ORT timings
+predate the rejected paired-row implementation
+(<code class="docutils literal notranslate"><span class="pre">232b1ca5f1050b144d40129770d2b499d42b5c97</span></code>), so their skinny-N entries
+are historical results, not gains retained by this PR. Both builds used GCC
+13.3.0, CMake Release, and
+<code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2</span></code>. Runtime detection returned <code class="docutils literal notranslate"><span class="pre">3</span></code>
+(AVX2); the throughput driver reported AMD Zen, FMA, and six register rows.
+The baseline was rebuilt in the same build tree after verifying its two
+production files against the baseline revision; no second runtime build was
+loaded alongside it.</p></li>
+<li><p>ONNX Runtime 1.31.0, official CPython 3.13 Linux wheel, Release build,
+reported commit <code class="docutils literal notranslate"><span class="pre">402979a</span></code>; CPUExecutionProvider only.</p></li>
+<li><p>onnx-light 0.2.0, official release wheel
+<code class="docutils literal notranslate"><span class="pre">onnx_light-0.2.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl</span></code>.
+Release tag commit: <code class="docutils literal notranslate"><span class="pre">6400f0f812b13bc32469e405bd2f762ba3cba7f0</span></code>;
+the wheel does not report a compiled source commit, so the tag alone is
+not proof of binary provenance. Its loaded core library SHA-256 was
+<code class="docutils literal notranslate"><span class="pre">181a18f807267481b5006060f6fbe6a05cafe3ce8dea75f90f5fb44c9d59741a</span></code>.
+The CPU extension linked to the wheel’s exact core/proto/thread libraries
+with <code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_PYTHON_STABLE_ABI=OFF</span></code>.</p></li>
+<li><p>Python 3.13.16, NumPy 2.5.4. Inputs came directly from the existing named
+backend cases (seeds 433/434), with both matrices dynamic. CPU feeds remained
+native backend tensors; only ORT feeds used NumPy.</p></li>
+<li><p>Separate runs at one and two explicitly configured intra-op threads.
+ORT used sequential execution and one inter-op thread. Neither backend
+pinned individual workers; both inherited the same process affinity.
+Spin settings were unchanged in every campaign: onnx-light’s adaptive
+policy (default 10,000 spin iterations), ORT’s default spinning enabled.
+These are backend defaults, not identical spin budgets; the one-thread
+measurements avoid worker-spin effects.</p></li>
+<li><p>Two fresh CLI processes per revision and thread count; each case used 20
+warm-ups and 101 measured calls, with a 10-second cap that did not truncate
+the measurements. Tables show the two independent per-process medians in
+milliseconds. The ORT column spans its medians across all four
+before/after processes, exposing reference-backend drift.</p></li>
+<li><p>The standard backend CLI measures CPU first, then constructs and measures
+ORT. That order was identical before/after. The isolated AVX2 parity worker
+was attempted but rejected by this onnx-light wheel before timing because
+its deserialized input wrappers were not accepted as tensors.</p></li>
+</ul>
+</section>
+<section id="reproduction">
+<h3>Reproduction<a class="headerlink" href="#reproduction" title="Link to this heading">#</a></h3>
+<p>Configure the existing source-integration build against the installed
+onnx-light runtime, with Release, tests enabled, the AVX2 ceiling, and matching
+Python ABI. Build <code class="docutils literal notranslate"><span class="pre">_cpuregister</span></code>, <code class="docutils literal notranslate"><span class="pre">_cpukernels</span></code>, <code class="docutils literal notranslate"><span class="pre">gemm_throughput</span></code>,
+<code class="docutils literal notranslate"><span class="pre">test_gemm_kernel</span></code>, <code class="docutils literal notranslate"><span class="pre">test_gemm_plan</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">test_onnx_light_matmul_kernel</span></code> using <code class="docutils literal notranslate"><span class="pre">cmake</span> <span class="pre">--build</span></code> with
+<code class="docutils literal notranslate"><span class="pre">--parallel</span> <span class="pre">48</span></code>. With the source checkout on <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code>, run the
+following from the repository root twice for each revision, changing the
+output prefix each time:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="k">for</span><span class="w"> </span>threads<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="nv">PYTHONPATH</span><span class="o">=</span>.<span class="w"> </span>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">0</span>,2<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>onnx_light_cpu<span class="w"> </span>benchmark<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--test<span class="w"> </span><span class="s1">'^test_cpu_matmul_(square_(128|512|1024)_float(16|32)|skinny_[mn]_float32)_benchmark$'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dtype<span class="w"> </span>float32<span class="w"> </span>float16<span class="w"> </span>--threads<span class="w"> </span><span class="s2">"</span><span class="nv">$threads</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--repeat<span class="w"> </span><span class="m">101</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">20</span><span class="w"> </span>--max-repeat-time<span class="w"> </span><span class="m">10</span><span class="w"> </span>--onnxruntime<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output<span class="w"> </span><span class="s2">"matmul-</span><span class="si">${</span><span class="nv">threads</span><span class="si">}</span><span class="s2">.xlsx"</span>
+<span class="k">done</span>
+</pre></div>
+</div>
+</section>
+<section id="one-thread-results-milliseconds">
+<h3>One-thread results (milliseconds)<a class="headerlink" href="#one-thread-results-milliseconds" title="Link to this heading">#</a></h3>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case suffix (<code class="docutils literal notranslate"><span class="pre">test_cpu_matmul_…_benchmark</span></code>)</p></th>
+<th class="head"><p>Before, runs 1 / 2</p></th>
+<th class="head"><p>After (83952ac5), runs 1 / 2</p></th>
+<th class="head"><p>ORT median range</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_128_float32</span></code></p></td>
+<td><p>0.070552 / 0.064320</p></td>
+<td><p>0.054873 / 0.053981</p></td>
+<td><p>0.054732–0.055604</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_128_float16</span></code></p></td>
+<td><p>0.081582 / 0.080551</p></td>
+<td><p>0.060643 / 0.061104</p></td>
+<td><p>0.060473–0.061836</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_512_float32</span></code></p></td>
+<td><p>4.377377 / 4.295656</p></td>
+<td><p>3.071542 / 3.074969</p></td>
+<td><p>2.910933–2.952982</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_512_float16</span></code></p></td>
+<td><p>4.531956 / 4.410601</p></td>
+<td><p>3.231583 / 3.216244</p></td>
+<td><p>2.980252–3.046958</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_1024_float32</span></code></p></td>
+<td><p>37.000828 / 35.022375</p></td>
+<td><p>24.749660 / 25.231993</p></td>
+<td><p>23.581358–24.631252</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_1024_float16</span></code></p></td>
+<td><p>37.389930 / 36.676462</p></td>
+<td><p>25.406130 / 26.413833</p></td>
+<td><p>24.055971–24.766324</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_m_float32</span></code></p></td>
+<td><p>3.990410 / 3.776765</p></td>
+<td><p>1.718670 / 1.518633</p></td>
+<td><p>1.477728–1.991273</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_n_float32</span></code></p></td>
+<td><p>2.632572 / 2.518879</p></td>
+<td><p>1.410512 / 1.549080</p></td>
+<td><p>1.506652–1.817144</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="two-thread-results-milliseconds">
+<h3>Two-thread results (milliseconds)<a class="headerlink" href="#two-thread-results-milliseconds" title="Link to this heading">#</a></h3>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Case suffix</p></th>
+<th class="head"><p>Before, runs 1 / 2</p></th>
+<th class="head"><p>After (83952ac5), runs 1 / 2</p></th>
+<th class="head"><p>ORT median range</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_128_float32</span></code></p></td>
+<td><p>0.038442 / 0.036689</p></td>
+<td><p>0.031299 / 0.030718</p></td>
+<td><p>0.032852–0.033964</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_128_float16</span></code></p></td>
+<td><p>0.080671 / 0.080070</p></td>
+<td><p>0.061074 / 0.061424</p></td>
+<td><p>0.042539–0.045996</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_512_float32</span></code></p></td>
+<td><p>2.343951 / 2.300823</p></td>
+<td><p>1.678233 / 1.694903</p></td>
+<td><p>1.488699–1.500391</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_512_float16</span></code></p></td>
+<td><p>2.347838 / 2.377476</p></td>
+<td><p>1.702249 / 1.689343</p></td>
+<td><p>1.592884–1.610268</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">square_1024_float32</span></code></p></td>
+<td><p>19.456243 / 19.936642</p></td>
+<td><p>13.611237 / 13.597008</p></td>
+<td><p>11.938359–12.267190</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">square_1024_float16</span></code></p></td>
+<td><p>19.121096 / 18.339178</p></td>
+<td><p>13.730320 / 13.295695</p></td>
+<td><p>12.260777–12.658571</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_m_float32</span></code></p></td>
+<td><p>2.498620 / 2.223136</p></td>
+<td><p>1.619132 / 1.577696</p></td>
+<td><p>1.197634–1.544633</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skinny_n_float32</span></code></p></td>
+<td><p>1.508815 / 1.449786</p></td>
+<td><p>1.050207 / 1.046921</p></td>
+<td><p>1.027666–1.233049</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="rejected-paired-row-skinny-n-follow-up">
+<h3>Rejected paired-row skinny-N follow-up<a class="headerlink" href="#rejected-paired-row-skinny-n-follow-up" title="Link to this heading">#</a></h3>
+<p>The original Python parity runner could not be repeated in this environment:
+the onnx-light runtime is not installed or available from its configured
+package index. The standalone C++ <code class="docutils literal notranslate"><span class="pre">gemm_throughput</span></code> driver was therefore
+used to measure the paired-row kernel in isolation, not as an end-to-end or ORT
+comparison. Baseline sources were <code class="docutils literal notranslate"><span class="pre">86c8762be5bb0c01459c1998f5daf8dc70e268fa</span></code>;
+the paired-row sources were <code class="docutils literal notranslate"><span class="pre">232b1ca5f1050b144d40129770d2b499d42b5c97</span></code>.
+Both were built with GCC 13.3.0, CMake Release, and the AVX2 ceiling. This
+shared AMD EPYC 9V74 VM has four logical processors and two physical cores;
+the processes were restricted to CPUs <code class="docutils literal notranslate"><span class="pre">0,2</span></code>. The driver reported AVX2,
+FMA, AMD Zen, and six register rows.</p>
+<p>For each revision and thread count, two fresh processes ran
+<code class="docutils literal notranslate"><span class="pre">gemm_throughput</span> <span class="pre">&lt;threads&gt;</span> <span class="pre">skinny_n</span> <span class="pre">fp32</span></code>. Each case uses three warm-ups and
+51 measured calls; the table shows the two per-process median latencies for
+<code class="docutils literal notranslate"><span class="pre">M=1024,</span> <span class="pre">N=1,</span> <span class="pre">K=1024</span></code>. The substring filter also runs the dashboard skinny-N
+cases before the named <code class="docutils literal notranslate"><span class="pre">skinny_n</span></code> result. Speedup is the mean baseline
+latency divided by the mean paired-row latency.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Threads</p></th>
+<th class="head"><p>Baseline, runs 1 / 2 (µs)</p></th>
+<th class="head"><p>Paired-row <code class="docutils literal notranslate"><span class="pre">232b1ca5</span></code>, runs 1 / 2 (µs)</p></th>
+<th class="head"><p>Speedup</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>47.441 / 47.341</p></td>
+<td><p>51.187 / 51.107</p></td>
+<td><p>0.93x</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>51.367 / 50.426</p></td>
+<td><p>54.772 / 54.281</p></td>
+<td><p>0.93x</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The paired-row optimization was removed because it regressed this workload
+at both thread counts. The retained skinny-N implementation is the original
+single-row, four-chain reduction, unchanged from the baseline. No shape or
+CPU eligibility gate is introduced without measurements demonstrating a
+profitable regime, and this PR claims no skinny-N speedup.</p>
+</section>
+<section id="findings-and-validation">
+<h3>Findings and validation<a class="headerlink" href="#findings-and-validation" title="Link to this heading">#</a></h3>
+<p>Hardware-counter profiling was unavailable (<code class="docutils literal notranslate"><span class="pre">perf_event_paranoid=4</span></code>).
+Disassembly of GCC’s six-row FP32 microkernel showed twelve accumulator-array
+stores inside each four-step K iteration. Named accumulators remove that
+repeated array writeback. The retained epilogue consumes those accumulators
+directly through compile-time-unrolled row stores, without intermediate arrays.
+The same microkernel serves converted FP16 square panels. No reduction-order,
+packing, or FP16 conversion change was needed for these squares.</p>
+<p>Skinny-M improved by limiting FP32’s row slab to four rows and increasing
+contiguous column slices up to 1024 columns while retaining enough tasks for
+the executor. The FP16 slab remains unchanged. A wider-column-only experiment
+was not sufficient; it was not retained without the shallow-slab improvement.
+The original optimized skinny-N kernel shared each B vector across four A rows
+with two reduction chains, but changed finite-input cancellation behavior.
+The subsequent paired-row implementation preserved the original four-chain
+reduction while sharing B across two rows, but regressed the measured workload.
+Neither skinny-N optimization is retained.</p>
+<p>Relative to the mean of the two baseline medians, square-case improvements
+range from 1.21x to 1.45x, and skinny-M from 1.48x to 2.40x in the original
+parity campaign. Its 1.41–1.74x skinny-N result applies only to revision
+<code class="docutils literal notranslate"><span class="pre">83952ac5</span></code> and does not apply to the retained implementation. The follow-up
+isolated C++ measurements above show 0.93x at both thread counts on a different
+shared VM; they are not comparable to the original Python/ORT campaign and do
+not establish end-to-end parity. They motivated restoring the original skinny-N
+kernel rather than retaining a measured regression. Remaining ORT advantages
+in the original campaign include the larger squares, two-thread FP16
+128-square, and two-thread skinny-M. The original historical latencies were
+not reproduced exactly, and their thread/build provenance remains unknown.</p>
+<p>After restoring the single-row kernel, the AVX2 build passed 100 GEMM kernel
+tests, 49 plan tests, and seven MatMul integration tests on an Intel Xeon
+Platinum 8480C with GCC 13.2.0. Unsupported AVX-512/AMX cases were skipped.
+The original parity campaign passed 99 GEMM kernel tests, 49 plan tests, and
+seven MatMul integration tests; unsupported AVX-512/AMX cases were skipped.
+Added coverage includes all FP32 microtile row counts and accumulation modes, unaligned
+column ranges, vector/K tails, skinny-N special values and cancellation, ignored
+NaN bias, and skinny-M executor limits at panel boundaries. All eight exact
+benchmark inputs also matched onnx-light’s built-in kernels at one and two
+threads, with reference outputs computed before CPU-kernel registration
+(FP32 <code class="docutils literal notranslate"><span class="pre">rtol=atol=1e-4</span></code>, FP16 <code class="docutils literal notranslate"><span class="pre">rtol=atol=1e-2</span></code>).</p>
+</section>
+</section>
+<section id="october-2026-gemm-follow-up-981">
+<h2>October 2026 Gemm follow-up (#981)<a class="headerlink" href="#october-2026-gemm-follow-up-981" title="Link to this heading">#</a></h2>
+<p>This follow-up measures the 36 exact dynamic-input cases in
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/issues/981">issue #981</a> on
+2026-10-26. It does not reuse the issue’s historical timings as a baseline.
+The baseline production sources are revision
+<code class="docutils literal notranslate"><span class="pre">64961c5</span></code> (also unchanged in <code class="docutils literal notranslate"><span class="pre">30cd15e</span></code> and <code class="docutils literal notranslate"><span class="pre">3ecf02b</span></code>), which already
+contains the MatMul follow-up above.</p>
+<section id="id2">
+<h3>Environment and protocol<a class="headerlink" href="#id2" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>AMD EPYC 7763 shared Linux VM, four logical CPUs on two physical cores.
+Both backends inherit process affinity <code class="docutils literal notranslate"><span class="pre">0,2</span></code>. This processor has
+AVX2/FMA/F16C and no AVX-512; CPU dispatch reports SIMD level 3.</p></li>
+<li><p>GCC 13.3.0, CMake Release, <code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2</span></code>;
+onnx-light-cpu 0.2.0, Python 3.13.16, NumPy 2.5.4.</p></li>
+<li><p>ONNX Runtime 1.31.0, official CPython 3.13 Linux wheel, Release,
+reported commit <code class="docutils literal notranslate"><span class="pre">402979a</span></code>, CPUExecutionProvider only.</p></li>
+<li><p>onnx-light 0.2.0, official release wheel named in the MatMul follow-up,
+extracted outside the checkout and selected with <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code>.
+The loaded core library has SHA-256
+<code class="docutils literal notranslate"><span class="pre">181a18f807267481b5006060f6fbe6a05cafe3ce8dea75f90f5fb44c9d59741a</span></code>.
+The wheel does not identify its compiled source commit.
+This checkout links its exact core/proto/thread libraries, with
+<code class="docutils literal notranslate"><span class="pre">ONNX_LIGHT_CPU_PYTHON_STABLE_ABI=OFF</span></code> matching the wheel.</p></li>
+<li><p>One explicitly configured intra-op thread for both backends; ORT uses
+sequential execution and one inter-op thread. Spin policies are unmodified
+defaults, but no worker spinning is involved with one thread.</p></li>
+<li><p>Two fresh CLI processes per case and revision, five warm-ups and 31
+measured calls. The 120-second cap is identical throughout.
+CPU is measured before creating ORT, avoiding its idle worker interference.
+Tables report individual process medians in milliseconds, not minima.</p></li>
+<li><p>Inputs, transpose attributes, bias shapes, seeds and tolerances are
+unchanged. CPU receives native backend tensors; ORT receives their NumPy
+views. No constant-weight preparation replaces these dynamic inputs.</p></li>
+</ul>
+</section>
+<section id="id3">
+<h3>Reproduction<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
+<p>Build the source integration against the selected wheel as described above,
+including <code class="docutils literal notranslate"><span class="pre">_cpuregister</span></code>, <code class="docutils literal notranslate"><span class="pre">_cpukernels</span></code>, <code class="docutils literal notranslate"><span class="pre">gemm_throughput</span></code>,
+<code class="docutils literal notranslate"><span class="pre">test_gemm_kernel</span></code>, <code class="docutils literal notranslate"><span class="pre">test_gemm_plan</span></code> and
+<code class="docutils literal notranslate"><span class="pre">test_onnx_light_gemm_kernel</span></code>. Run the following twice per revision,
+changing the output path. Run from the repository root with the selected
+onnx-light runtime available on <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">pattern</span><span class="o">=</span><span class="s1">'^test_cpu_gemm_(?:(?:square_(?:128|256|512|1024)|big_m(?:8192_n128_k128|16384_n128_k128|128_n8192_k128|128_n16384_k128|128_n128_k8192)|transformer_projection)_float(?:16|32)_transA_0_transB_0_bias_none|square_128_float(?:16|32)_transA_(?:1_transB_0|0_transB_1)_bias_none|square_256_float(?:16|32)_transA_0_transB_0_bias_(?:scalar|row|matrix)|square_256_float32_transA_0_transB_0_bias_column|square_(?:2048|4096)_float32_transA_0_transB_0_bias_none|(?:transformer_projection_decode|skinny_m|large_k_1024)_float32_transA_0_transB_0_bias_none)_benchmark$'</span>
+<span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">".</span><span class="si">${</span><span class="nv">PYTHONPATH</span><span class="p">:+:</span><span class="nv">$PYTHONPATH</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>taskset<span class="w"> </span>-c<span class="w"> </span><span class="m">0</span>,2<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>onnx_light_cpu<span class="w"> </span>benchmark<span class="w"> </span>--test<span class="w"> </span><span class="s2">"</span><span class="nv">$pattern</span><span class="s2">"</span><span class="w"> </span>--include-big<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dtype<span class="w"> </span>float32<span class="w"> </span>float16<span class="w"> </span>--threads<span class="w"> </span><span class="m">1</span><span class="w"> </span>--repeat<span class="w"> </span><span class="m">31</span><span class="w"> </span>--warmup<span class="w"> </span><span class="m">5</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--max-repeat-time<span class="w"> </span><span class="m">120</span><span class="w"> </span>--onnxruntime<span class="w"> </span>--output<span class="w"> </span>gemm-results.xlsx
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--include-big</span></code> is an explicit opt-in: the underlying backend collector
+otherwise silently excludes names containing <code class="docutils literal notranslate"><span class="pre">_big_</span></code> even when the name
+filter matches. The first baseline campaign measured the 26 non-big cases;
+the ten big cases were measured separately with identical timing settings.
+The default CLI selection remains unchanged.</p>
+</section>
+<section id="profiling-and-implementation">
+<h3>Profiling and implementation<a class="headerlink" href="#profiling-and-implementation" title="Link to this heading">#</a></h3>
+<p>Hardware performance counters are unavailable on this VM
+(<code class="docutils literal notranslate"><span class="pre">perf_event_paranoid=4</span></code>). Generated-code inspection with <code class="docutils literal notranslate"><span class="pre">objdump</span> <span class="pre">-Cd</span></code>
+instead identified accumulator spills inside GCC’s four-way-unrolled
+<code class="docutils literal notranslate"><span class="pre">GemmMicroTile_AVX2FMA_F32Impl&lt;6&gt;</span></code> depth loop. Its twelve accumulators
+already provide independent FMA chains; unrolling extends temporary
+lifetimes enough to spill an accumulator to the stack.</p>
+<p>Only the six-row, sixteen-column FP32 microtile now uses a single depth
+loop. The generated hot loop keeps all twelve accumulators in registers.
+Smaller row counts retain their original unrolling. The sequence of FMAs
+for each output, alpha/beta application, bias modes, tail handling,
+packing, dispatch, executor ownership and allocation behavior are unchanged.
+AVX2 FP16/BF16 widening paths reuse this FP32 tile; the compact native
+kernels, FP64, scalar, AVX and AVX-512 implementations are untouched.</p>
+<p>The direct microtile test now covers depth boundaries around 8, 16, 128
+and 512, for every row count, output tail and accumulation mode, including
+non-unit alpha/beta, column bias and unaligned output ranges.</p>
+</section>
+<section id="results">
+<h3>Results<a class="headerlink" href="#results" title="Link to this heading">#</a></h3>
+<p>The optimized production change is revision <code class="docutils literal notranslate"><span class="pre">51a38e7</span></code>. All four
+campaigns collected the full 31 CPU and 31 ORT samples for every case;
+the cap did not truncate any measurement. Five warm-ups and 31 repetitions
+were chosen to bound the expensive 4096-square campaign, rather than
+changing the protocol per shape. The tables are steady-state end-to-end
+latencies, including each invocation’s dynamic packing and allocation.
+All numbers are milliseconds. Names omit the common
+<code class="docutils literal notranslate"><span class="pre">test_cpu_gemm_</span></code> prefix, <code class="docutils literal notranslate"><span class="pre">_benchmark</span></code> suffix, and
+<code class="docutils literal notranslate"><span class="pre">_transA_0_transB_0_bias_none</span></code> unless an attribute differs.
+The ORT column spans its medians across the four processes.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 44.0%" />
+<col style="width: 19.0%" />
+<col style="width: 19.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before 1 / 2</p></th>
+<th class="head"><p>After 1 / 2</p></th>
+<th class="head"><p>ORT min–max</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>square_128_float32</p></td>
+<td><p>0.054502 / 0.055444</p></td>
+<td><p>0.055984 / 0.048361</p></td>
+<td><p>0.054713–0.056035</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_256_float32</p></td>
+<td><p>0.396500 / 0.393575</p></td>
+<td><p>0.366674 / 0.366344</p></td>
+<td><p>0.372095–0.375942</p></td>
+</tr>
+<tr class="row-even"><td><p>square_512_float32</p></td>
+<td><p>3.063330 / 3.055837</p></td>
+<td><p>2.851172 / 2.851623</p></td>
+<td><p>2.905507–2.913741</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_1024_float32</p></td>
+<td><p>24.583019 / 24.496341</p></td>
+<td><p>22.625857 / 22.969812</p></td>
+<td><p>23.215148–23.312601</p></td>
+</tr>
+<tr class="row-even"><td><p>square_2048_float32</p></td>
+<td><p>210.022947 / 213.746443</p></td>
+<td><p>188.368289 / 194.682903</p></td>
+<td><p>187.957226–189.278271</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_4096_float32</p></td>
+<td><p>1669.384535 / 1715.468610</p></td>
+<td><p>1607.535515 / 1530.400072</p></td>
+<td><p>1503.643201–1510.175084</p></td>
+</tr>
+<tr class="row-even"><td><p>square_256_float32_bias_scalar</p></td>
+<td><p>0.415837 / 0.413762</p></td>
+<td><p>0.385910 / 0.385851</p></td>
+<td><p>0.375691–0.378597</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_256_float32_bias_row</p></td>
+<td><p>0.414163 / 0.412461</p></td>
+<td><p>0.383206 / 0.380510</p></td>
+<td><p>0.376272–0.380620</p></td>
+</tr>
+<tr class="row-even"><td><p>square_256_float32_bias_column</p></td>
+<td><p>0.410867 / 0.432237</p></td>
+<td><p>0.380700 / 0.379629</p></td>
+<td><p>0.376543–0.382033</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_256_float32_bias_matrix</p></td>
+<td><p>0.404535 / 0.403845</p></td>
+<td><p>0.375171 / 0.375571</p></td>
+<td><p>0.379068–0.392332</p></td>
+</tr>
+<tr class="row-even"><td><p>skinny_m_float32</p></td>
+<td><p>0.087813 / 0.088075</p></td>
+<td><p>0.092153 / 0.090829</p></td>
+<td><p>0.085500–0.089948</p></td>
+</tr>
+<tr class="row-odd"><td><p>large_k_1024_float32</p></td>
+<td><p>0.036097 / 0.036087</p></td>
+<td><p>0.035526 / 0.034194</p></td>
+<td><p>0.036258–0.036458</p></td>
+</tr>
+<tr class="row-even"><td><p>square_128_float32_transA_1</p></td>
+<td><p>0.060232 / 0.060303</p></td>
+<td><p>0.058850 / 0.056476</p></td>
+<td><p>0.057978–0.058970</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_128_float32_transB_1</p></td>
+<td><p>0.057167 / 0.056025</p></td>
+<td><p>0.052949 / 0.052959</p></td>
+<td><p>0.054312–0.055173</p></td>
+</tr>
+<tr class="row-even"><td><p>transformer_projection_float32</p></td>
+<td><p>7.423082 / 7.472683</p></td>
+<td><p>7.040836 / 7.035439</p></td>
+<td><p>6.855099–7.064874</p></td>
+</tr>
+<tr class="row-odd"><td><p>transformer_projection_decode_float32</p></td>
+<td><p>0.179646 / 0.175097</p></td>
+<td><p>0.176850 / 0.187811</p></td>
+<td><p>0.174265–0.187440</p></td>
+</tr>
+<tr class="row-even"><td><p>square_128_float16</p></td>
+<td><p>0.061876 / 0.061384</p></td>
+<td><p>0.058149 / 0.058559</p></td>
+<td><p>0.060202–0.061314</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_256_float16</p></td>
+<td><p>0.412971 / 0.412910</p></td>
+<td><p>0.383716 / 0.384007</p></td>
+<td><p>0.390440–0.394446</p></td>
+</tr>
+<tr class="row-even"><td><p>square_512_float16</p></td>
+<td><p>3.229871 / 3.213651</p></td>
+<td><p>2.958895 / 2.966351</p></td>
+<td><p>2.975416–2.994302</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_1024_float16</p></td>
+<td><p>25.771332 / 25.552792</p></td>
+<td><p>23.450092 / 23.852718</p></td>
+<td><p>23.557377–23.934041</p></td>
+</tr>
+<tr class="row-even"><td><p>square_256_float16_bias_scalar</p></td>
+<td><p>0.423551 / 0.433570</p></td>
+<td><p>0.393253 / 0.395478</p></td>
+<td><p>0.398244–0.409305</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_256_float16_bias_row</p></td>
+<td><p>0.414635 / 0.416437</p></td>
+<td><p>0.388985 / 0.385470</p></td>
+<td><p>0.398194–0.398945</p></td>
+</tr>
+<tr class="row-even"><td><p>square_256_float16_bias_matrix</p></td>
+<td><p>0.421487 / 0.422178</p></td>
+<td><p>0.386320 / 0.388275</p></td>
+<td><p>0.409714–0.421837</p></td>
+</tr>
+<tr class="row-odd"><td><p>square_128_float16_transA_1</p></td>
+<td><p>0.063258 / 0.062517</p></td>
+<td><p>0.059401 / 0.058850</p></td>
+<td><p>0.063909–0.065131</p></td>
+</tr>
+<tr class="row-even"><td><p>square_128_float16_transB_1</p></td>
+<td><p>0.060303 / 0.059541</p></td>
+<td><p>0.056715 / 0.056616</p></td>
+<td><p>0.060422–0.061294</p></td>
+</tr>
+<tr class="row-odd"><td><p>transformer_projection_float16</p></td>
+<td><p>7.424607 / 7.330304</p></td>
+<td><p>6.809572 / 6.783539</p></td>
+<td><p>7.179379–7.238102</p></td>
+</tr>
+<tr class="row-even"><td><p>big_m8192_n128_k128_float32</p></td>
+<td><p>3.246640 / 3.175929</p></td>
+<td><p>3.178785 / 2.811961</p></td>
+<td><p>2.816739–2.824533</p></td>
+</tr>
+<tr class="row-odd"><td><p>big_m128_n8192_k128_float32</p></td>
+<td><p>3.524951 / 3.632922</p></td>
+<td><p>3.122780 / 3.323687</p></td>
+<td><p>3.408243–4.162610</p></td>
+</tr>
+<tr class="row-even"><td><p>big_m128_n128_k8192_float32</p></td>
+<td><p>3.444800 / 3.440994</p></td>
+<td><p>3.200606 / 3.267953</p></td>
+<td><p>2.986046–3.058509</p></td>
+</tr>
+<tr class="row-odd"><td><p>big_m16384_n128_k128_float32</p></td>
+<td><p>6.513208 / 6.344834</p></td>
+<td><p>6.294242 / 5.642257</p></td>
+<td><p>5.639077–5.654217</p></td>
+</tr>
+<tr class="row-even"><td><p>big_m128_n16384_k128_float32</p></td>
+<td><p>7.472430 / 7.507746</p></td>
+<td><p>6.761253 / 7.018788</p></td>
+<td><p>6.082475–6.263382</p></td>
+</tr>
+<tr class="row-odd"><td><p>big_m8192_n128_k128_float16</p></td>
+<td><p>3.475238 / 3.485367</p></td>
+<td><p>3.204545 / 3.263956</p></td>
+<td><p>3.063141–3.106018</p></td>
+</tr>
+<tr class="row-even"><td><p>big_m128_n8192_k128_float16</p></td>
+<td><p>3.540620 / 3.583409</p></td>
+<td><p>3.221867 / 3.310292</p></td>
+<td><p>3.687464–3.944345</p></td>
+</tr>
+<tr class="row-odd"><td><p>big_m128_n128_k8192_float16</p></td>
+<td><p>3.714945 / 3.706980</p></td>
+<td><p>3.461134 / 3.477605</p></td>
+<td><p>3.241183–3.262720</p></td>
+</tr>
+<tr class="row-even"><td><p>big_m16384_n128_k128_float16</p></td>
+<td><p>6.918655 / 6.992192</p></td>
+<td><p>6.489760 / 6.434587</p></td>
+<td><p>6.125450–6.272139</p></td>
+</tr>
+<tr class="row-odd"><td><p>big_m128_n16384_k128_float16</p></td>
+<td><p>7.329262 / 7.416645</p></td>
+<td><p>6.807513 / 6.772940</p></td>
+<td><p>11.576530–12.601624</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="interpretation-and-remaining-gaps">
+<h3>Interpretation and remaining gaps<a class="headerlink" href="#interpretation-and-remaining-gaps" title="Link to this heading">#</a></h3>
+<p>Comparing the means of the two per-process medians, the cases using the
+changed tile improve by 1.04–1.11x. Both FP32 and FP16 256/512-square cases
+without bias move ahead of ORT in both optimized runs. ORT is faster in
+28/36 cases in each baseline campaign, versus 15/36 and 13/36 after.
+These counts use unrounded data, not the displayed decimal values.
+The largest historical gains (including the 2.22x column-bias result) are
+not reproduced at this already-optimized baseline.</p>
+<p>Only 27 of the 36 historical gaps repeat in both baseline runs. The nine
+not consistently reproduced are FP32 128-square, skinny-M, large-K-1024,
+projection decode, both FP16 128-square transpose cases, FP32 and FP16
+<code class="docutils literal notranslate"><span class="pre">big_m128_n8192_k128</span></code>, and FP16 <code class="docutils literal notranslate"><span class="pre">big_m128_n16384_k128</span></code>.
+The latter is already substantially faster than ORT before this change.</p>
+<p>The two M=1 FP32 cases use an untouched skinny-M path, not this microtile.
+Their before/after medians fluctuate by about 3–4% in the unfavorable
+direction; no improvement is claimed for them. Larger residual gaps include
+FP32 4096-square, large-K and wide/tall matrices, and FP16 tall and large-K
+matrices. FP32 projection and several bias cases remain near parity or
+slightly behind. No blanket parity claim is made.</p>
+<p>Campaigns were grouped by revision, not alternated between binaries.
+The per-process medians and ORT ranges expose drift, especially for small
+and wide cases. The two runs for some tall shapes also differ noticeably.
+This shared-runner evidence supports the localized spill removal, not a
+dedicated-machine performance gate or exact reproduction of the dashboard’s
+unknown thread/build provenance. Multithreaded performance still requires
+measurement on the target deployment.</p>
+</section>
+<section id="correctness-and-validation">
+<h3>Correctness and validation<a class="headerlink" href="#correctness-and-validation" title="Link to this heading">#</a></h3>
+<p>The optimized AVX2 build passes 100 GEMM kernel tests (four unsupported-ISA
+skips), 49 plan tests (two unsupported-ISA skips), 13 Gemm integration
+tests and all 35 benchmark CLI tests. The added CLI test runs a real big
+Gemm case and checks its workbook, as well as verifying default exclusion.
+C++ formatting, Ruff, Black and <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">diff</span> <span class="pre">--check</span></code> pass.</p>
+<p>For an additional exact-workload check, all 36 optimized outputs were
+saved, the original production loop was rebuilt in the same build tree,
+and every output byte was compared. All 36 are bitwise identical before
+and after. The optimized implementation was then restored and rebuilt.</p>
+<p>An independent onnx-light built-in oracle was resolved and run for each
+case before CPU-kernel registration. With the earlier MatMul follow-up’s
+additional comparison tolerances (FP32 <code class="docutils literal notranslate"><span class="pre">rtol=atol=1e-4</span></code>, FP16
+<code class="docutils literal notranslate"><span class="pre">rtol=atol=1e-2</span></code>), 33 cases agree. Three FP32 long reductions exceed
+that additional threshold near zero: 2048-square, 4096-square and
+<code class="docutils literal notranslate"><span class="pre">big_m128_n128_k8192</span></code>. The unmodified baseline has exactly the same
+differences. For example, 17 of 4,194,304 outputs in 2048-square exceed
+the threshold, with maximum absolute difference among violations
+<code class="docutils literal notranslate"><span class="pre">1.4248e-4</span></code>. This additional oracle comparison therefore does not pass
+universally; it is not presented as a new regression, nor were tolerances
+relaxed. Existing correctness requirements and tests are unchanged.</p>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../index.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Next Steps</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="2026_08_qwen3_inference.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Qwen3 CPU Inference Critical Path</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#objective">Objective</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#baseline-methodology-and-its-sandbox-limitation">Baseline methodology and its sandbox limitation</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#baseline-findings-avx2-ceiling-single-thread-this-host">Baseline findings (AVX2 ceiling, single thread, this host)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#status">Status</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#october-2026-matmul-follow-up-988">October 2026 MatMul follow-up (#988)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#environment-and-protocol">Environment and protocol</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduction">Reproduction</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#one-thread-results-milliseconds">One-thread results (milliseconds)</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#two-thread-results-milliseconds">Two-thread results (milliseconds)</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rejected-paired-row-skinny-n-follow-up">Rejected paired-row skinny-N follow-up</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#findings-and-validation">Findings and validation</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#october-2026-gemm-follow-up-981">October 2026 Gemm follow-up (#981)</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">Environment and protocol</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Reproduction</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#profiling-and-implementation">Profiling and implementation</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#results">Results</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#interpretation-and-remaining-gaps">Interpretation and remaining gaps</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#correctness-and-validation">Correctness and validation</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="../../_sources/next_steps/2026/2026_09_avx2_gemm_matmul.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=75c7c72ae941e8b558d8"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=75c7c72ae941e8b558d8"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><p class="last-updated">
+  Last updated on Nov 18, 2026.
+</p></div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>
