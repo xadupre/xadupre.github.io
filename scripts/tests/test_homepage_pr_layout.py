@@ -100,7 +100,15 @@ class TestHomepagePrLayout(unittest.TestCase):
                     "yet-another-onnx-builder",
                 ),
                 ("docs/yet-another-onnx-builder/", "Documentation"),
+                ("https://github.com/xadupre/data-cube", "data-cube"),
             ],
+        )
+        self.assertIn(
+            (
+                "https://github.com/xadupre/data-cube",
+                "https://raw.githubusercontent.com/xadupre/data-cube/main/docs/_static/logo.svg",
+            ),
+            parser.link_images,
         )
         for href, _ in parser.links:
             if href.startswith("docs/"):
@@ -149,9 +157,11 @@ class TestHomepagePrLayout(unittest.TestCase):
         }
         excluded = {
             "dashboard/onnx-light-viewer/build-durations.html",
+            "dashboard/onnx-light-viewer/pr-stats.html",
             "dashboard/devdash-agents/pr-stats.html",
             "dashboard/onnx-light/lost-compute.html",
             "dashboard/onnx/lost-compute.html",
+            "dashboard/onnx/build-durations.html",
             "dashboard/onnx-light/cgen-comparison.html",
             "dashboard/yet-another-onnx-builder/model-validate.html",
             "dashboard/benchmark-methodology.html",
@@ -168,6 +178,7 @@ class TestHomepagePrLayout(unittest.TestCase):
             for path in (ROOT / "dashboard").rglob("*.html")
             if path.name in {"pr-stats.html", "pr-activity.html"}
         }
+        pr_pages -= excluded
         pr_group = next(
             group for group in parser.dashboard_groups
             if group["title"] == "Pull request activity"
