@@ -37,11 +37,14 @@ class TestDocReleasePublish(unittest.TestCase):
         shutil.copy2(ROOT / "scripts/doc_release.py", self.seed / "scripts")
         (self.seed / "docs/onnx-light").mkdir(parents=True)
         (self.seed / "docs/onnx-light/index.html").write_text("old", encoding="utf-8")
+        (self.seed / "docs/data-cube").mkdir()
+        (self.seed / "docs/data-cube/index.html").write_text("pending", encoding="utf-8")
         (self.seed / "docs/release-versions.json").write_text(
             json.dumps({
                 "onnx-light": "0.2.9",
                 "onnx-light-cpu": "0.2.9",
                 "yet-another-onnx-builder": "0.2.4",
+                "data-cube": None,
             }, indent=2) + "\n",
             encoding="utf-8",
         )
@@ -131,6 +134,23 @@ class TestDocReleasePublish(unittest.TestCase):
             self.git(self.root, "--git-dir", str(self.remote), "show", "main:docs/onnx-light/index.html"),
             "old",
         )
+
+    def test_publishes_first_data_cube_release(self):
+        generated = self.site / "_sources/data-cube/dist/html"
+        generated.mkdir(parents=True)
+        (generated / "index.html").write_text("first release", encoding="utf-8")
+        self.env.update({"PROJECT": "data-cube", "RELEASE_TAG": "v0.1.0"})
+
+        result = self.run_publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.git(self.root, "--git-dir", str(self.remote), "show", "main:docs/data-cube/index.html"),
+            "first release",
+        )
+        versions = json.loads(
+            self.git(self.root, "--git-dir", str(self.remote), "show", "main:docs/release-versions.json")
+        )
+        self.assertEqual(versions["data-cube"], "0.1.0")
 
 
 if __name__ == "__main__":

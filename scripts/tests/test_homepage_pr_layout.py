@@ -87,7 +87,7 @@ class TestHomepagePrLayout(unittest.TestCase):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
         self.assertEqual(parser.navs[0][0], "Projects")
-        self.assertEqual(parser.documentation_icons, ["true", "true", "true"])
+        self.assertEqual(parser.documentation_icons, ["true", "true", "true", "true"])
         self.assertEqual(
             parser.navs[0][1],
             [
@@ -101,6 +101,7 @@ class TestHomepagePrLayout(unittest.TestCase):
                 ),
                 ("docs/yet-another-onnx-builder/", "Documentation"),
                 ("https://github.com/xadupre/data-cube", "data-cube"),
+                ("docs/data-cube/", "Documentation"),
             ],
         )
         self.assertIn(

@@ -13,7 +13,7 @@ from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / "docs" / "release-versions.json"
-PROJECTS = ("onnx-light", "onnx-light-cpu", "yet-another-onnx-builder")
+PROJECTS = ("onnx-light", "onnx-light-cpu", "yet-another-onnx-builder", "data-cube")
 
 
 def release_version(tag: str) -> Version:
@@ -23,7 +23,7 @@ def release_version(tag: str) -> Version:
     return version
 
 
-def latest_release(project: str) -> str:
+def latest_release(project: str) -> str | None:
     result = subprocess.run(
         [
             "gh", "api", f"repos/xadupre/{project}/releases/latest",
@@ -33,21 +33,42 @@ def latest_release(project: str) -> str:
         text=True,
     )
     if result.returncode:
-        raise RuntimeError(
-            f"Cannot retrieve the latest release for {project}: {result.stderr.strip()}"
+        if "(HTTP 404)" not in result.stderr:
+            raise RuntimeError(
+                f"Cannot retrieve the latest release for {project}: {result.stderr.strip()}"
+            )
+        releases = subprocess.run(
+            [
+                "gh", "api", f"repos/xadupre/{project}/releases", "--paginate",
+                "--jq", ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+            ],
+            capture_output=True,
+            text=True,
         )
+        if releases.returncode:
+            raise RuntimeError(
+                f"Cannot verify releases for {project}: {releases.stderr.strip()}"
+            )
+        if releases.stdout.strip():
+            raise RuntimeError(
+                f"Cannot retrieve the latest release for {project}: "
+                "GitHub returned 404 despite published stable releases"
+            )
+        return None
     tag = result.stdout.strip()
     release_version(tag)
     return tag
 
 
-def read_versions(path: Path | None = None) -> dict[str, str]:
+def read_versions(path: Path | None = None) -> dict[str, str | None]:
     if path is None:
         path = VERSIONS
     versions = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(versions, dict) or set(versions) != set(PROJECTS):
         raise ValueError(f"Invalid documentation release versions in {path}")
     for version in versions.values():
+        if version is None:
+            continue
         if not isinstance(version, str):
             raise ValueError(f"Invalid documentation release version: {version!r}")
         release_version(version)
@@ -75,7 +96,8 @@ def main() -> None:
             parser.error("record requires --tag")
         versions = read_versions()
         version = release_version(args.tag)
-        if version <= release_version(versions[args.project]):
+        current = versions[args.project]
+        if current is not None and version <= release_version(current):
             raise ValueError(f"Release {args.tag} is not newer than the documented version")
         versions[args.project] = str(version)
         VERSIONS.write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
@@ -83,13 +105,20 @@ def main() -> None:
 
     if args.tag:
         parser.error("--tag is only valid for record")
+    current = read_versions()[args.project] if args.command == "check" else None
     tag = latest_release(args.project)
+    if tag is None:
+        if args.command == "latest" or current is not None:
+            raise RuntimeError(f"No stable release is available for {args.project}")
+        print(f"{args.project}: no stable release available; documentation unchanged", flush=True)
+        output({"update": "false"})
+        return
     version = release_version(tag)
     values = {"tag": tag, "version": str(version)}
     if args.command == "check":
-        current = release_version(read_versions()[args.project])
-        values["update"] = str(version > current).lower()
-        print(f"{args.project}: documented={current}, latest={version}", flush=True)
+        documented = release_version(current) if current is not None else None
+        values["update"] = str(documented is None or version > documented).lower()
+        print(f"{args.project}: documented={documented}, latest={version}", flush=True)
     output(values)
 
 

@@ -1,13 +1,11 @@
-import contextlib
-import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 import yaml
 
@@ -16,26 +14,87 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import doc_release
 
 
+GH_DOUBLE = """\
+#!/usr/bin/env python3
+import json
+import os
+import sys
+
+args = sys.argv[1:]
+if len(args) < 2 or args[0] != "api":
+    sys.exit("Unexpected gh command: " + repr(args))
+responses = json.loads(os.environ["TEST_GH_RESPONSES"])
+response = responses.get(args[1])
+if response is None:
+    sys.exit("Unexpected gh endpoint: " + args[1])
+sys.stderr.write(response.get("stderr", ""))
+if response.get("returncode", 0):
+    sys.exit(response["returncode"])
+if "releases" in response:
+    expected = [
+        "--paginate", "--jq",
+        ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+    ]
+    if args[2:] != expected:
+        sys.exit("Unexpected gh release query: " + repr(args))
+    for release in response["releases"]:
+        if not release["draft"] and not release["prerelease"]:
+            print(release["tag_name"])
+else:
+    sys.stdout.write(response.get("stdout", ""))
+"""
+
+
 class TestDocRelease(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.versions = Path(self.temporary.name) / "versions.json"
+        self.root = Path(self.temporary.name)
+        (self.root / "scripts").mkdir()
+        shutil.copy2(ROOT / "scripts/doc_release.py", self.root / "scripts")
+        (self.root / "docs").mkdir()
+        self.versions = self.root / "docs/release-versions.json"
         self.versions.write_text(
             json.dumps({project: "0.2.9" for project in doc_release.PROJECTS}),
             encoding="utf-8",
         )
+        tools = self.root / "bin"
+        tools.mkdir()
+        gh = tools / "gh"
+        gh.write_text(GH_DOUBLE, encoding="utf-8")
+        gh.chmod(0o755)
+        self.env = {
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+        }
+        self.env.pop("GITHUB_OUTPUT", None)
 
-    def run_command(self, command, *args):
-        output = io.StringIO()
-        with (
-            patch.object(doc_release, "VERSIONS", self.versions),
-            patch.dict(os.environ, {}, clear=True),
-            patch.object(sys, "argv", ["doc_release.py", command, *args]),
-            contextlib.redirect_stdout(output),
-        ):
-            doc_release.main()
-        return output.getvalue()
+    def run_command(self, command, *args, responses=None, github_output=None):
+        env = {**self.env, "TEST_GH_RESPONSES": json.dumps(responses or {})}
+        if github_output is not None:
+            env["GITHUB_OUTPUT"] = str(github_output)
+        return subprocess.run(
+            [sys.executable, str(self.root / "scripts/doc_release.py"), command, *args],
+            cwd=self.root, env=env, capture_output=True, text=True,
+        )
+
+    def set_version(self, project, version):
+        versions = json.loads(self.versions.read_text(encoding="utf-8"))
+        versions[project] = version
+        self.versions.write_text(json.dumps(versions), encoding="utf-8")
+
+    @staticmethod
+    def latest_response(project, tag):
+        return {f"repos/xadupre/{project}/releases/latest": {"stdout": tag + "\n"}}
+
+    @staticmethod
+    def no_latest_responses(project, releases):
+        return {
+            f"repos/xadupre/{project}/releases/latest": {
+                "returncode": 1, "stderr": "gh: Not Found (HTTP 404)\n",
+            },
+            f"repos/xadupre/{project}/releases": {"releases": releases},
+        }
 
     def test_check_compares_normalized_versions_and_avoids_downgrades(self):
         for tag, update in (
@@ -44,20 +103,23 @@ class TestDocRelease(unittest.TestCase):
             ("v0.2.10", "true"),
             ("1.0", "true"),
         ):
-            with self.subTest(tag=tag), patch.object(
-                doc_release, "latest_release", return_value=tag
-            ):
-                result = self.run_command("check", "onnx-light")
-                self.assertIn(f"tag={tag}\n", result)
-                self.assertIn(f"update={update}\n", result)
+            with self.subTest(tag=tag):
+                result = self.run_command(
+                    "check", "onnx-light", responses=self.latest_response("onnx-light", tag)
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"tag={tag}\n", result.stdout)
+                self.assertIn(f"update={update}\n", result.stdout)
 
     def test_record_updates_only_the_selected_project(self):
-        self.run_command("record", "onnx-light-cpu", "--tag", "v0.2.10")
+        result = self.run_command("record", "onnx-light-cpu", "--tag", "v0.2.10")
+        self.assertEqual(result.returncode, 0, result.stderr)
         versions = json.loads(self.versions.read_text(encoding="utf-8"))
         self.assertEqual(versions["onnx-light-cpu"], "0.2.10")
         self.assertEqual(versions["onnx-light"], "0.2.9")
-        with self.assertRaises(ValueError):
-            self.run_command("record", "onnx-light-cpu", "--tag", "v0.2.9")
+        result = self.run_command("record", "onnx-light-cpu", "--tag", "v0.2.9")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not newer", result.stderr)
         self.assertEqual(json.loads(self.versions.read_text(encoding="utf-8")), versions)
 
     def test_invalid_releases_and_missing_markers_fail(self):
@@ -65,29 +127,106 @@ class TestDocRelease(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaises(ValueError):
                 doc_release.release_version(tag)
         self.versions.write_text('{"onnx-light": "0.2.9"}', encoding="utf-8")
-        with patch.object(doc_release, "latest_release", return_value="0.3.0"):
-            with self.assertRaises(ValueError):
-                self.run_command("check", "onnx-light")
+        result = self.run_command("check", "onnx-light")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid documentation release versions", result.stderr)
+        self.versions.write_text(
+            json.dumps({project: "0.2.9" for project in doc_release.PROJECTS}),
+            encoding="utf-8",
+        )
+        self.set_version("data-cube", False)
+        result = self.run_command("check", "data-cube")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid documentation release version", result.stderr)
 
     def test_github_errors_are_reported(self):
-        failed = subprocess.CompletedProcess([], 1, "", "API unavailable")
-        with patch.object(doc_release.subprocess, "run", return_value=failed):
-            with self.assertRaisesRegex(RuntimeError, "API unavailable"):
-                doc_release.latest_release("onnx-light")
+        latest = "repos/xadupre/data-cube/releases/latest"
+        listing = "repos/xadupre/data-cube/releases"
+        no_latest = {"returncode": 1, "stderr": "gh: Not Found (HTTP 404)\n"}
+        cases = (
+            ({latest: {"returncode": 1, "stderr": "API unavailable (HTTP 500)"}}, "API unavailable"),
+            ({latest: no_latest, listing: {"returncode": 1, "stderr": "Forbidden (HTTP 403)"}}, "Forbidden"),
+            ({latest: no_latest, listing: {"returncode": 1, "stderr": "Not Found (HTTP 404)"}}, "Cannot verify releases"),
+            (
+                self.no_latest_responses("data-cube", [
+                    {"draft": False, "prerelease": False, "tag_name": "v0.1.0"},
+                ]),
+                "404 despite published stable releases",
+            ),
+        )
+        for responses, message in cases:
+            with self.subTest(message=message):
+                result = self.run_command("check", "data-cube", responses=responses)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
 
     def test_github_output_contains_selected_tag_and_decision(self):
-        target = Path(self.temporary.name) / "output"
-        with (
-            patch.object(doc_release, "VERSIONS", self.versions),
-            patch.object(doc_release, "latest_release", return_value="v0.3.0"),
-            patch.dict(os.environ, {"GITHUB_OUTPUT": str(target)}, clear=True),
-            patch.object(sys, "argv", ["doc_release.py", "check", "onnx-light"]),
-        ):
-            doc_release.main()
+        target = self.root / "output"
+        result = self.run_command(
+            "check", "onnx-light", github_output=target,
+            responses=self.latest_response("onnx-light", "v0.3.0"),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             target.read_text(encoding="utf-8"),
             "tag=v0.3.0\nversion=0.3.0\nupdate=true\n",
         )
+
+    def test_no_stable_release_skips_publication(self):
+        self.set_version("data-cube", None)
+        cases = (
+            [],
+            [
+                {"draft": True, "prerelease": False, "tag_name": "v0.2.0"},
+                {"draft": False, "prerelease": True, "tag_name": "v0.1.0rc1"},
+            ],
+        )
+        for releases in cases:
+            with self.subTest(releases=releases):
+                target = self.root / "output"
+                target.unlink(missing_ok=True)
+                result = self.run_command(
+                    "check", "data-cube", github_output=target,
+                    responses=self.no_latest_responses("data-cube", releases),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("no stable release available", result.stdout)
+                self.assertEqual(target.read_text(encoding="utf-8"), "update=false\n")
+                self.assertIsNone(json.loads(self.versions.read_text())["data-cube"])
+
+    def test_latest_requires_an_available_stable_release(self):
+        result = self.run_command(
+            "latest", "data-cube", responses=self.no_latest_responses("data-cube", [])
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No stable release is available", result.stderr)
+
+    def test_published_project_requires_an_available_stable_release(self):
+        result = self.run_command(
+            "check", "data-cube", responses=self.no_latest_responses("data-cube", [])
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No stable release is available", result.stderr)
+
+    def test_first_release_is_published_once(self):
+        self.set_version("data-cube", None)
+        responses = self.latest_response("data-cube", "v0.1.0")
+        result = self.run_command("check", "data-cube", responses=responses)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tag=v0.1.0\nversion=0.1.0\nupdate=true\n", result.stdout)
+
+        result = self.run_command("record", "data-cube", "--tag", "v0.1.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        versions = json.loads(self.versions.read_text(encoding="utf-8"))
+        self.assertEqual(versions["data-cube"], "0.1.0")
+        self.assertEqual(versions["onnx-light"], "0.2.9")
+
+        result = self.run_command("check", "data-cube", responses=responses)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("update=false\n", result.stdout)
+        result = self.run_command("record", "data-cube", "--tag", "v0.0.9")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is not newer", result.stderr)
 
 
 class TestReleaseDocumentationWorkflow(unittest.TestCase):
@@ -96,6 +235,7 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
             "doc_onnx_light.yml": "onnx-light",
             "doc_onnx_light_cpu.yml": "onnx-light-cpu",
             "doc_yet_another_onnx_builder.yml": "yet-another-onnx-builder",
+            "doc_data_cube.yml": "data-cube",
         }
         for filename, project in workflows.items():
             with self.subTest(project=project):
@@ -144,6 +284,30 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
         self.assertNotIn("if", steps[-1])
         self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
+
+    def test_data_cube_builds_from_source_with_all_processors(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        steps = {step["name"]: step for step in action["runs"]["steps"]}
+        install = steps["Install data-cube documentation dependencies"]
+        build = steps["Build data-cube extension"]
+        documentation = steps["Build data-cube documentation"]
+        for step in (install, build, documentation):
+            self.assertIn("inputs.project == 'data-cube'", step["if"])
+        self.assertNotIn("pip install -e", install["run"])
+        self.assertEqual(build["working-directory"], "_sources/data-cube")
+        self.assertIn('CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"', build["run"])
+        self.assertIn('build_ext --inplace --parallel "$(nproc)"', build["run"])
+        self.assertEqual(documentation["working-directory"], "_sources/data-cube")
+        self.assertEqual(
+            documentation["env"]["PYTHONPATH"], "${{ github.workspace }}/_sources/data-cube"
+        )
+        self.assertEqual(documentation["env"]["MPLBACKEND"], "Agg")
+        self.assertIn("python -m sphinx -b html docs dist/html -W --keep-going", documentation["run"])
+        self.assertIn("inputs.project != 'data-cube'", steps["Build documentation"]["if"])
 
 
 if __name__ == "__main__":
