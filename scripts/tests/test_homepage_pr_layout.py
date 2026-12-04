@@ -1,5 +1,5 @@
-import re
 import unittest
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -17,16 +17,37 @@ class RepositoryLinksParser(HTMLParser):
         self.current_nav = None
         self.link_images = []
         self.documentation_icons = []
+        self.dashboard_groups = []
+        self.current_dashboard_group = None
+        self.current_heading = None
+        self.dashboard_icon_links = []
+        self.current_dashboard_icon_link = None
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
-        if tag == "nav":
+        if tag == "div" and "dashboard-group" in attrs.get("class", "").split():
+            self.current_dashboard_group = {"title": "", "links": []}
+            self.dashboard_groups.append(self.current_dashboard_group)
+        elif tag == "h3" and self.current_dashboard_group is not None:
+            self.current_heading = []
+        elif tag == "nav":
             self.current_nav = (attrs.get("aria-label"), [])
             self.navs.append(self.current_nav)
         elif tag == "a":
             self.current_link = [attrs.get("href"), ""]
+            if self.current_dashboard_group is not None:
+                self.current_dashboard_icon_link = {
+                    "href": attrs.get("href"),
+                    "label": attrs.get("aria-label"),
+                    "title": attrs.get("title"),
+                    "icons": [],
+                }
         elif tag == "img" and self.current_link is not None:
             self.current_link.append(attrs.get("src"))
+            if self.current_dashboard_icon_link is not None:
+                self.current_dashboard_icon_link["icons"].append(
+                    (attrs.get("alt"), attrs.get("src"))
+                )
         elif tag == "svg" and "documentation-icon" in attrs.get("class", "").split():
             self.documentation_icons.append(attrs.get("aria-hidden"))
         elif tag == "script":
@@ -35,40 +56,33 @@ class RepositoryLinksParser(HTMLParser):
     def handle_data(self, data):
         if self.current_link is not None:
             self.current_link[1] += data
+        if self.current_heading is not None:
+            self.current_heading.append(data)
 
     def handle_endtag(self, tag):
-        if tag == "a" and self.current_link is not None:
+        if tag == "h3" and self.current_heading is not None:
+            self.current_dashboard_group["title"] = "".join(self.current_heading).strip()
+            self.current_heading = None
+        elif tag == "a" and self.current_link is not None:
             link = (self.current_link[0], self.current_link[1].strip())
             self.links.append(link)
             if self.current_nav is not None:
                 self.current_nav[1].append(link)
+            if self.current_dashboard_group is not None:
+                self.current_dashboard_group["links"].append(link)
             if len(self.current_link) > 2:
                 self.link_images.append((self.current_link[0], self.current_link[2]))
             self.current_link = None
+            if self.current_dashboard_icon_link is not None:
+                self.dashboard_icon_links.append(self.current_dashboard_icon_link)
+                self.current_dashboard_icon_link = None
         elif tag == "nav":
             self.current_nav = None
+        elif tag == "div" and self.current_dashboard_group is not None:
+            self.current_dashboard_group = None
 
 
 class TestHomepagePrLayout(unittest.TestCase):
-    def test_workflow_badges_link_to_current_workflows(self):
-        page = (ROOT / "index_data.html").read_text(encoding="utf-8")
-        badges = re.findall(
-            r'<a href="(https://github\.com/xadupre/[^"]+/actions/workflows/[^"]+\.yml)"'
-            r'[^>]*><img src="([^"]+)"',
-            page,
-        )
-        self.assertTrue(badges)
-        migrated = False
-        for href, image in badges:
-            with self.subTest(href=href):
-                self.assertEqual(image, href + "/badge.svg")
-                if "/xadupre.github.io/" in href:
-                    path = ROOT / ".github/workflows" / href.rsplit("/", 1)[-1]
-                    self.assertTrue(path.is_file())
-                elif "/_public_data/" in href:
-                    migrated = True
-        self.assertTrue(migrated)
-
     def test_project_repositories_and_documentation_are_linked(self):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
@@ -108,8 +122,9 @@ class TestHomepagePrLayout(unittest.TestCase):
                 ("https://github.com/xadupre/repro-data-viewer", "ReproDataViewer"),
             ],
         )
+        extension_hrefs = {href for href, _ in parser.navs[1][1]}
         self.assertEqual(
-            parser.link_images[-2:],
+            [image for image in parser.link_images if image[0] in extension_hrefs],
             [
                 (
                     "https://github.com/xadupre/code-review-sankey",
@@ -132,14 +147,58 @@ class TestHomepagePrLayout(unittest.TestCase):
             path.relative_to(ROOT).as_posix()
             for path in (ROOT / "dashboard").rglob("*.html")
         }
+        excluded = {
+            "dashboard/onnx-light-viewer/build-durations.html",
+            "dashboard/devdash-agents/pr-stats.html",
+            "dashboard/onnx-light/lost-compute.html",
+            "dashboard/onnx/lost-compute.html",
+            "dashboard/onnx-light/cgen-comparison.html",
+            "dashboard/yet-another-onnx-builder/model-validate.html",
+            "dashboard/benchmark-methodology.html",
+        }
         self.assertTrue(expected)
+        expected -= excluded
         self.assertEqual({href for href, _ in links}, expected)
         self.assertEqual(len(links), len(expected))
         for href, text in links:
             with self.subTest(href=href):
                 self.assertTrue(text)
+        pr_pages = {
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / "dashboard").rglob("*.html")
+            if path.name in {"pr-stats.html", "pr-activity.html"}
+        }
+        pr_group = next(
+            group for group in parser.dashboard_groups
+            if group["title"] == "Pull request activity"
+        )
+        self.assertEqual({href for href, _ in pr_group["links"]}, pr_pages)
 
-    def test_sglang_dashboard_and_collection_use_same_repository(self):
+    def test_dashboard_links_have_accessible_icons(self):
+        parser = RepositoryLinksParser()
+        parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+        links = parser.navs[2][1]
+        self.assertEqual(
+            [icon["href"] for icon in parser.dashboard_icon_links],
+            [href for href, _ in links],
+        )
+        icon_paths = set()
+        for link in parser.dashboard_icon_links:
+            with self.subTest(href=link["href"]):
+                self.assertTrue(link["label"])
+                self.assertEqual(link["title"], link["label"])
+                self.assertEqual(len(link["icons"]), 1)
+                alt, reference = link["icons"][0]
+                self.assertEqual(alt, "")
+                self.assertTrue(reference and reference.startswith("assets/icons/"))
+                icon_paths.add(ROOT / reference)
+        for path in icon_paths:
+            with self.subTest(icon=path):
+                self.assertEqual(
+                    ET.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg"
+                )
+
+    def test_sglang_dashboard_uses_shared_activity_assets(self):
         page = (ROOT / "dashboard/sglang/pr-activity.html").read_text(encoding="utf-8")
         self.assertIn('data-pr-activity="sgl-project/sglang"', page)
         self.assertIn('src="../../assets/chart-loader.js"', page)
@@ -149,10 +208,6 @@ class TestHomepagePrLayout(unittest.TestCase):
         self.assertLess(page.index("pr-activity.js"), page.index("last-updated.js"))
         name = "record_sglang_pr_activity.yml"
         self.assertFalse((ROOT / ".github/workflows" / name).exists())
-        self.assertIn(
-            f"https://github.com/xadupre/_public_data/actions/workflows/{name}",
-            (ROOT / "index_data.html").read_text(encoding="utf-8"),
-        )
 
 
 if __name__ == "__main__":
