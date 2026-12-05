@@ -172,6 +172,16 @@ class TestExamplesBenchmarkDashboard(unittest.TestCase):
         self.assertIn("return opA.localeCompare(opB)", text)
         self.assertIn("sorted.forEach(ex =>", text)
 
+    def test_panel_sort_offers_both_date_orders(self):
+        text = _read(PAGE)
+        self.assertIn('<select id="operatorSort">', text)
+        self.assertIn('<option value="operator">operator</option>', text)
+        self.assertIn('<option value="newest">date (newest first)</option>', text)
+        self.assertIn('<option value="oldest">date (oldest first)</option>', text)
+        self.assertIn("Date.parse(ex.date || payload.date)", text)
+        self.assertIn('operatorSort.addEventListener("change"', text)
+        self.assertIn('operatorSort.value === "newest" ? b.date - a.date : a.date - b.date', text)
+
     def test_page_has_footer_pointing_at_cache(self):
         text = _read(PAGE)
         self.assertIn(

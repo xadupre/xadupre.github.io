@@ -80,10 +80,12 @@ class TestBenchmarkDashboard(unittest.TestCase):
 
     def test_rows_show_the_benchmark_date(self):
         text = _read(PAGE)
-        self.assertIn('<th class="center">date</th>', text)
+        self.assertIn('<th data-key="date" class="center"><button type="button">date', text)
         self.assertIn("state.benchmarkDate = payload.date;", text)
+        self.assertIn("return row.date || state.benchmarkDate;", text)
+        self.assertIn("Date.parse(benchmarkRowDate(a))", text)
         self.assertIn(
-            "dateTd.textContent = formatBenchmarkDate(state.benchmarkDate);", text
+            "dateTd.textContent = formatBenchmarkDate(benchmarkRowDate(r));", text
         )
         self.assertIn('slice(0, 16) + " UTC"', text)
 
