@@ -94,8 +94,7 @@ h1 { margin: 0.2em 0; font-size: 1.4em; }
 .filter label { display: inline-flex; align-items: center; gap: 0.35em; cursor: pointer; }
 .filter label input { accent-color: #58a6ff; }
 .filter #nameFilter,
-.filter #typeFilter,
-.filter #domainFilter {
+.filter select {
   background: #0d1117;
   border: 1px solid rgba(139, 148, 158, 0.4);
   border-radius: 6px;
@@ -104,11 +103,9 @@ h1 { margin: 0.2em 0; font-size: 1.4em; }
   padding: 0.3em 0.5em;
   min-width: 12em;
 }
-.filter #typeFilter,
-.filter #domainFilter { min-width: 10em; }
+.filter select { min-width: 10em; }
 .filter #nameFilter:focus-visible,
-.filter #typeFilter:focus-visible,
-.filter #domainFilter:focus-visible { outline: 2px solid #58a6ff; outline-offset: -1px; }
+.filter select:focus-visible { outline: 2px solid #58a6ff; outline-offset: -1px; }
 .filter #filterCount { color: #8b949e; margin-left: auto; }
 .operator-details {
   border-top: 1px solid rgba(139, 148, 158, 0.2);
@@ -229,6 +226,13 @@ table.benchmark tbody tr:hover { background: rgba(56, 139, 253, 0.08); }
     <label title="Keep operators with at least one test slower than onnxruntime">
       <input type="checkbox" id="slowFilter" />
       <span>slow tests only (speed-up &lt; 1)</span>
+    </label>
+    <label>Sort by
+      <select id="operatorSort">
+        <option value="operator">operator</option>
+        <option value="newest">date (newest first)</option>
+        <option value="oldest">date (oldest first)</option>
+      </select>
     </label>
     <span id="filterCount"></span>
   </div>
@@ -646,9 +650,22 @@ fetch(JSON_URL, { cache: "no-store" })
         row.speedup_cpu !== null && row.speedup_cpu !== undefined &&
         !Number.isNaN(row.speedup_cpu) && row.speedup_cpu < 1
       );
-      rendered.push({ panel, name, inputTypes, domain, hasSlow });
+      const date = Date.parse(ex.date || payload.date);
+      rendered.push({ panel, name, inputTypes, domain, hasSlow, date });
     });
     setupFilter(rendered);
+    const operatorSort = document.getElementById("operatorSort");
+    operatorSort.addEventListener("change", () => {
+      const ordered = rendered.slice();
+      if (operatorSort.value !== "operator") {
+        ordered.sort((a, b) => {
+          if (Number.isNaN(a.date)) return Number.isNaN(b.date) ? 0 : 1;
+          if (Number.isNaN(b.date)) return -1;
+          return operatorSort.value === "newest" ? b.date - a.date : a.date - b.date;
+        });
+      }
+      ordered.forEach(({ panel }) => container.appendChild(panel));
+    });
   })
   .catch(err => {
     showMessage("Failed to load data: " + (err && err.message ? err.message : err), "error");
