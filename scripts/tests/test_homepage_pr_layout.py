@@ -215,15 +215,25 @@ class TestHomepagePrLayout(unittest.TestCase):
                     ET.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg"
                 )
 
-    def test_sglang_dashboard_uses_shared_activity_assets(self):
-        page = (ROOT / "dashboard/sglang/pr-activity.html").read_text(encoding="utf-8")
-        self.assertIn('data-pr-activity="sgl-project/sglang"', page)
+    def test_shared_activity_dashboards_use_shared_assets(self):
+        for project, repo in (
+            ("sglang", "sgl-project/sglang"),
+            ("scikit-learn", "scikit-learn/scikit-learn"),
+        ):
+            with self.subTest(project=project):
+                self._check_shared_activity_dashboard(project, repo)
+
+    def _check_shared_activity_dashboard(self, project, repo):
+        page = (ROOT / f"dashboard/{project}/pr-activity.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(f'data-pr-activity="{repo}"', page)
         self.assertIn('src="../../assets/chart-loader.js"', page)
         self.assertIn('href="../../assets/pr-activity.css"', page)
         self.assertIn('src="../../assets/pr-activity.js"', page)
         self.assertIn('src="../../assets/last-updated.js"', page)
         self.assertLess(page.index("pr-activity.js"), page.index("last-updated.js"))
-        name = "record_sglang_pr_activity.yml"
+        name = f"record_{project.replace('-', '_')}_pr_activity.yml"
         self.assertFalse((ROOT / ".github/workflows" / name).exists())
 
 
