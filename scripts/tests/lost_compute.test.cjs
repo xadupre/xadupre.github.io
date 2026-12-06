@@ -8,7 +8,7 @@ const page = fs.readFileSync(
   path.join(__dirname, "../../dashboard/onnx/lost-compute.html"),
   "utf8"
 );
-const source = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+const source = page.match(/<script>([\s\S]*?)<\/script[^>]*>/i)[1];
 
 test("ONNX lost-compute aggregates daily merged PR activity", () => {
   assert.ok(source.includes('const PR_CSV_URL = "https://raw.githubusercontent.com/xadupre/_public_data/main/onnx/pr_activity.csv";'));

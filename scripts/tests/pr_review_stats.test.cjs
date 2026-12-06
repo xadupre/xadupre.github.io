@@ -71,7 +71,7 @@ async function renderPage(repo, legacy) {
     },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../assets/pr-review-stats.js"), "utf8"), context);
-  const script = page.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const script = page.match(/<script>([\s\S]*?)<\/script[^>]*>/i)[1];
   vm.runInContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(get("message").textContent, "");
