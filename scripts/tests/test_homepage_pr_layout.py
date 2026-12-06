@@ -129,6 +129,7 @@ class TestHomepagePrLayout(unittest.TestCase):
             [
                 ("https://github.com/xadupre/code-review-sankey", "Code Review Sankey"),
                 ("https://github.com/xadupre/repro-data-viewer", "ReproDataViewer"),
+                ("https://github.com/xadupre/onnx-light-viewer", "onnx-light-viewer"),
             ],
         )
         extension_hrefs = {href for href, _ in parser.navs[1][1]}
@@ -142,6 +143,10 @@ class TestHomepagePrLayout(unittest.TestCase):
                 (
                     "https://github.com/xadupre/repro-data-viewer",
                     "https://raw.githubusercontent.com/xadupre/repro-data-viewer/main/media/icon.png",
+                ),
+                (
+                    "https://github.com/xadupre/onnx-light-viewer",
+                    "https://raw.githubusercontent.com/xadupre/onnx-light-viewer/main/media/logo.svg",
                 ),
             ],
         )
