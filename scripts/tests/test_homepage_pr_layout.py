@@ -31,7 +31,9 @@ class RepositoryLinksParser(HTMLParser):
         elif tag == "h3" and self.current_dashboard_group is not None:
             self.current_heading = []
         elif tag == "nav":
-            self.current_nav = (attrs.get("aria-label"), [])
+            self.current_nav = (
+                attrs.get("aria-labelledby") or attrs.get("aria-label"), []
+            )
             self.navs.append(self.current_nav)
         elif tag == "a":
             self.current_link = [attrs.get("href"), ""]
@@ -83,10 +85,18 @@ class RepositoryLinksParser(HTMLParser):
 
 
 class TestHomepagePrLayout(unittest.TestCase):
+    def test_library_heading_precedes_project_icons(self):
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(
+            page,
+            r'<h2 id="libraries-title">C\+\+ / Python libraries</h2>\s*'
+            r'<nav class="project-logos" aria-labelledby="libraries-title">',
+        )
+
     def test_project_repositories_and_documentation_are_linked(self):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
-        self.assertEqual(parser.navs[0][0], "Projects")
+        self.assertEqual(parser.navs[0][0], "libraries-title")
         self.assertEqual(parser.documentation_icons, ["true", "true", "true", "true"])
         self.assertEqual(
             parser.navs[0][1],
@@ -122,7 +132,7 @@ class TestHomepagePrLayout(unittest.TestCase):
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
         self.assertEqual(
             [nav[0] for nav in parser.navs],
-            ["Projects", "VS Code extensions", "Dashboards"],
+            ["libraries-title", "VS Code extensions", "Dashboards"],
         )
         self.assertEqual(
             parser.navs[1][1],
