@@ -6,7 +6,7 @@ const {test} = require("node:test");
 
 const page = fs.readFileSync(
   path.join(__dirname, "../../dashboard/pypi-downloads.html"), "utf8");
-const script = page.match(/<script>([\s\S]*?)<\/script>/)[1].split("\nloadChartJs()")[0];
+const script = page.match(/<script>([\s\S]*?)<\/script[^>]*>/i)[1].split("\nloadChartJs()")[0];
 const root = "https://raw.githubusercontent.com/xadupre/_public_data/main/";
 
 function dashboard(response) {
