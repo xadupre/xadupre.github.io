@@ -43,7 +43,6 @@ PAGES = [
     ("dashboard/yet-another-onnx-builder/pr-stats.html", 2),
     ("dashboard/yet-another-onnx-builder/sklearn-coverage.html", 2),
     ("dashboard/yet-another-onnx-builder/torch-coverage.html", 2),
-    ("dashboard/yet-another-onnxruntime-extensions/pr-stats.html", 2),
 ]
 
 FOOTER_RE = re.compile(

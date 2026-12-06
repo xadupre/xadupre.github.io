@@ -31,7 +31,6 @@ CHART_LOADER_PAGES = [
     ("dashboard/yet-another-onnx-builder/pr-stats.html", 2),
     ("dashboard/yet-another-onnx-builder/sklearn-coverage.html", 2),
     ("dashboard/yet-another-onnx-builder/build-durations.html", 2),
-    ("dashboard/yet-another-onnxruntime-extensions/pr-stats.html", 2),
 ]
 
 LOADER_SCRIPT_RE = re.compile(r'<script\s+src="((?:\.\./)*)assets/chart-loader\.js"')
