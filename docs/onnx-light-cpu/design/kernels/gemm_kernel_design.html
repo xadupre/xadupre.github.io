@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Gemm Kernel Design &#8212; onnx-light-cpu 0.2.9 documentation</title>
+    <title>Gemm Kernel Design &#8212; onnx-light-cpu 0.2.12 documentation</title>
   
   
   
@@ -47,7 +47,7 @@
 
     <script src="../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../_static/documentation_options.js?v=14672bda"></script>
+    <script src="../../_static/documentation_options.js?v=1e30946d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -67,7 +67,7 @@
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 18, 2026"/>
+    <meta name="docbuild:last-update" content="Dec 07, 2026"/>
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -139,8 +139,8 @@
       
     
     
-    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
-    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.9 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.12 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.12 documentation - Home"/>
   
   
 </a></div>
@@ -1264,12 +1264,79 @@ available modern Intel Core AVX2 measurements as benchmark hosts become
 available, before adding additional family/model
 dispatch.</p>
 </section>
+<section id="prepared-constant-b-panels-for-matmul-and-gemm">
+<span id="gemm-prepared-constant-b"></span><h2>Prepared constant-B panels for MatMul and Gemm<a class="headerlink" href="#prepared-constant-b-panels-for-matmul-and-gemm" title="Link to this heading">#</a></h2>
+<p>When <code class="docutils literal notranslate"><span class="pre">B</span></code> is an immutable initializer, <code class="docutils literal notranslate"><span class="pre">MatMulKernel</span></code> and <code class="docutils literal notranslate"><span class="pre">GemmKernel</span></code>
+declare one session preparation that stores its packed panels in the runtime
+value store. Both operators share the <code class="docutils literal notranslate"><span class="pre">GemmPreparedB:panels-v2</span></code>
+representation: the slot key contains the initializer name, data type, shape,
+<code class="docutils literal notranslate"><span class="pre">transB</span></code> orientation, and a content digest, so a MatMul and a Gemm reading the
+same weight with the same orientation reuse one copy.</p>
+<p>The layout stores <code class="docutils literal notranslate"><span class="pre">ceil(N</span> <span class="pre">/</span> <span class="pre">W)</span></code> panels of <code class="docutils literal notranslate"><span class="pre">K</span></code> rows by <code class="docutils literal notranslate"><span class="pre">W</span></code> contiguous
+columns (16 FP32, 8 FP64, or 64 compact FP16). Columns past <code class="docutils literal notranslate"><span class="pre">N</span></code> are zero;
+<code class="docutils literal notranslate"><span class="pre">transB</span></code> weights are transposed while packing. FP16 weights with
+<code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code> and <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code> keep compact binary16 panels on AVX2/FMA+F16C
+hosts, at any depth, so single-token decode streams half the bytes of widened
+panels. Other FP16 and BF16 weights use widened FP32 panels. Unsupported ranks,
+empty matrices, and other data types keep the original path.</p>
+<p><code class="docutils literal notranslate"><span class="pre">GemmPreparedB</span></code> reads row-major <code class="docutils literal notranslate"><span class="pre">A</span></code> directly when <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">&lt;=</span> <span class="pre">256</span></code>. Longer
+reductions are split into 256-deep chunks: <code class="docutils literal notranslate"><span class="pre">A</span></code> is first repacked into
+per-tile chunk panels in a workspace the adapter allocates from the runtime
+execution allocator before dispatch, and later chunks accumulate into <code class="docutils literal notranslate"><span class="pre">Y</span></code>.
+FP16/BF16 <code class="docutils literal notranslate"><span class="pre">A</span></code> is widened into the same workspace and the FP32 product is
+narrowed with the existing epilogue. Work items are balanced row blocks by panel
+groups of up to 256 output columns, so each row tile stores contiguous output
+rows; the scheduler cost includes the streamed weight bytes so memory-bound
+small-M products still use every worker. Workers claim items, and single-row
+panel ranges, from a shared counter instead of receiving equal static ranges,
+so a participant on a slower core does not delay the whole product. With
+compact FP16 panels and more than one row tile, each 16-column stripe of a
+256-deep chunk is widened once into a stack buffer and reused from L1 by every
+row tile of the item. Row and matrix biases are fused into the
+first chunk; scalar and column biases, which not every ISA tile fuses, are applied
+by <code class="docutils literal notranslate"><span class="pre">ApplyGemmEpilogue</span></code>. Gemm folds contiguous <code class="docutils literal notranslate"><span class="pre">A</span></code> batches into one product when
+there is no bias or every batch shares the same scalar or row bias; MatMul folds
+batches whenever <code class="docutils literal notranslate"><span class="pre">B</span></code> is rank two. Transposed <code class="docutils literal notranslate"><span class="pre">A</span></code> uses the unprepared path.</p>
+<p>Interleaved A/B measurements on a 4-thread AVX2 run (WSL host, noisy; prepared
+initializer vs. the same weight fed as an input) motivated the dispatch rule.
+Prepared panels were 1.1-6.4x faster for <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">&lt;=</span> <span class="pre">M</span> <span class="pre">&lt;=</span> <span class="pre">64</span></code> (for example
+<code class="docutils literal notranslate"><span class="pre">M=4,</span> <span class="pre">K=768,</span> <span class="pre">N=3072</span></code>: 0.36 ms vs. 2.30 ms), 2.8-3.7x faster for transposed
+Gemm weights, and 1.3-1.9x faster for FP64. Outside the wide AVX2 MatMul path
+below, non-transposed FP32 products with <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">&gt;=</span> <span class="pre">128</span></code> and <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&gt;=</span> <span class="pre">1024</span></code> retain
+the cache-blocked path.</p>
+<p>On AVX2/FMA with F16C, non-transposed FP32 weights with <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code> and
+<code class="docutils literal notranslate"><span class="pre">64</span> <span class="pre">&lt;=</span> <span class="pre">K</span> <span class="pre">&lt;=</span> <span class="pre">256</span></code> are stored in packed FP16 panels only if every value is
+finite and round-trips bit for bit through FP16. The decoder loads one
+64-column panel at a time and widens in registers; A, dot products, bias, and
+outputs remain FP32. Small projections stay on the calling thread. This
+halves the packed storage for aligned projections such as the <code class="docutils literal notranslate"><span class="pre">192</span> <span class="pre">x</span> <span class="pre">32000</span></code>
+logits projection of <code class="docutils literal notranslate"><span class="pre">arnir0/tiny-llm</span></code>. Wider single-row products with
+inexact FP16 weights still use the four-panel FP32 AVX2 path.</p>
+<p>On AVX2/FMA, eligible constant-B MatMul projections use a 3-by-32 register
+tile over pairs of prepared 16-column FP32 panels. Reductions with
+<code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code> cover wide outputs (<code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code>, <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&gt;=</span> <span class="pre">512</span></code>) and attention
+projections (<code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">&gt;=</span> <span class="pre">128</span></code>, <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">&gt;=</span> <span class="pre">96</span></code>, <code class="docutils literal notranslate"><span class="pre">K</span> <span class="pre">&gt;=</span> <span class="pre">128</span></code>); <code class="docutils literal notranslate"><span class="pre">256</span> <span class="pre">&lt;</span> <span class="pre">K</span> <span class="pre">&lt;=</span> <span class="pre">1024</span></code>
+also covers down-projections with <code class="docutils literal notranslate"><span class="pre">M</span> <span class="pre">&gt;=</span> <span class="pre">64</span></code> and <code class="docutils literal notranslate"><span class="pre">128</span> <span class="pre">&lt;=</span> <span class="pre">N</span> <span class="pre">&lt;=</span> <span class="pre">512</span></code>.
+Reductions deeper than 2048 are split into equal chunks so one panel pair
+stays in L2; chunk products accumulate in FP32 and narrow outputs are rounded
+once at the end. A is packed depth-major within each three-row tile, chunk
+after chunk. FP16/BF16 Gemm without bias and with <code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">==</span> <span class="pre">1</span></code> uses the same
+product, which avoids its full FP32 product buffer. Executor ranges own disjoint output tiles; when there are
+too few column groups to fill the executor, they also partition the rows.
+Workers claim output tiles dynamically. Compact FP16 weights, and FP32
+panel chunks, are staged into one reusable panel pair per participant.
+FP16 and BF16 outputs are rounded directly from the FP32 accumulators,
+without a full FP32 result buffer. FP16 output additionally requires F16C.
+The kernel writes every row; single-token decode and ineligible shapes
+retain their existing dispatch.</p>
+</section>
 <section id="prepared-wide-projection-scheduling-investigation">
 <h2>Prepared wide-projection scheduling investigation<a class="headerlink" href="#prepared-wide-projection-scheduling-investigation" title="Link to this heading">#</a></h2>
 <p>The <code class="docutils literal notranslate"><span class="pre">prepared_wide</span></code> mode of <code class="docutils literal notranslate"><span class="pre">tools/gemm_throughput.cc</span></code> measures the
 runtime’s <code class="docutils literal notranslate"><span class="pre">GemmWidePreparedB</span></code> entry point directly. This distinction matters:
-<code class="docutils literal notranslate"><span class="pre">GemmPlan</span></code> prepares wide weights only for M=128, while the MatMul adapter
-currently selects its prepared slot only for one batch and 16 &lt;= M &lt;= 512.
+<code class="docutils literal notranslate"><span class="pre">GemmPlan</span></code> prepares wide weights only for M=128. The MatMul and Gemm adapters
+now use the general <code class="docutils literal notranslate"><span class="pre">GemmPreparedB</span></code> panels described in
+<a class="reference internal" href="#gemm-prepared-constant-b"><span class="std std-ref">Prepared constant-B panels for MatMul and Gemm</span></a>, so the adapter policy below is historical.
 Consequently, a constant-B decode <code class="docutils literal notranslate"><span class="pre">GemmPlan</span></code> benchmark does <strong>not</strong> establish
 prepared decode performance.</p>
 <p>For each N, the driver packs one FP32 [512, N] weight and reuses that exact
@@ -1773,6 +1840,7 @@ do not assert that the existing adapter already retires it.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#implemented-optimizations-for-reference">Implemented optimizations (for reference)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#remaining-optimizations-not-implemented">Remaining optimizations (not implemented)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prepared-constant-b-panels-for-matmul-and-gemm">Prepared constant-B panels for MatMul and Gemm</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#prepared-wide-projection-scheduling-investigation">Prepared wide-projection scheduling investigation</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#paired-before-experimental-after-medians">Paired before/experimental-after medians</a></li>
 </ul>
@@ -1811,7 +1879,7 @@ do not assert that the existing adapter already retires it.</p>
     <div class="footer-items__start">
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 18, 2026.
+  Last updated on Dec 07, 2026.
 </p></div>
       
     </div>
