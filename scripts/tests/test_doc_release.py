@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -301,6 +302,18 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
         self.assertNotIn("if", steps[-1])
         self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
+
+    def test_yobx_resolves_and_installs_the_same_documentation_extras(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(encoding="utf-8")
+        )
+        steps = {step["name"]: step for step in action["runs"]["steps"]}
+        extras_pattern = r"yet-another-onnx-builder\[([^]]+)\]"
+        resolve = re.findall(extras_pattern, steps["Resolve builder release dependencies"]["run"])
+        install = re.findall(extras_pattern, steps["Install builder documentation dependencies"]["run"])
+        self.assertEqual(len(resolve), 1)
+        self.assertEqual(resolve, install)
+        self.assertIn("perpetual", install[0].split(","))
 
     def test_data_cube_builds_from_source_with_all_processors(self):
         action = yaml.safe_load(
