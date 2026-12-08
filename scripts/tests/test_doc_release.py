@@ -55,7 +55,7 @@ class TestDocRelease(unittest.TestCase):
         (self.root / "docs").mkdir()
         self.versions = self.root / "docs/release-versions.json"
         self.versions.write_text(
-            json.dumps({project: "0.2.9" for project in doc_release.PROJECTS}),
+            json.dumps({project: "0.2.9" for project in doc_release.RELEASE_PROJECTS}),
             encoding="utf-8",
         )
         tools = self.root / "bin"
@@ -131,7 +131,7 @@ class TestDocRelease(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Invalid documentation release versions", result.stderr)
         self.versions.write_text(
-            json.dumps({project: "0.2.9" for project in doc_release.PROJECTS}),
+            json.dumps({project: "0.2.9" for project in doc_release.RELEASE_PROJECTS}),
             encoding="utf-8",
         )
         self.set_version("data-cube", False)
@@ -169,8 +169,25 @@ class TestDocRelease(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             target.read_text(encoding="utf-8"),
-            "tag=v0.3.0\nversion=0.3.0\nupdate=true\n",
+            "tag=v0.3.0\nversion=0.3.0\nref=refs/tags/v0.3.0\nupdate=true\n",
         )
+
+    def test_yobx_checks_the_default_branch_even_without_a_new_release(self):
+        project = "yet-another-onnx-builder"
+        revision = "a" * 40
+        marker = self.root / "docs/yobx-source-revision.txt"
+        endpoint = f"repos/xadupre/{project}/commits?per_page=1"
+        responses = {endpoint: {"stdout": revision + "\n"}}
+        for published, update in ((None, "true"), ("b" * 40, "true"), (revision, "false")):
+            with self.subTest(published=published):
+                if published is not None:
+                    marker.write_text(published + "\n", encoding="utf-8")
+                result = self.run_command("check", project, responses=responses)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"ref={revision}\nrevision={revision}\nupdate={update}\n", result.stdout)
+        result = self.run_command("check", project, responses={endpoint: {"stdout": "main\n"}})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Invalid documentation source revision", result.stderr)
 
     def test_no_stable_release_skips_publication(self):
         self.set_version("data-cube", None)
@@ -213,7 +230,7 @@ class TestDocRelease(unittest.TestCase):
         responses = self.latest_response("data-cube", "v0.1.0")
         result = self.run_command("check", "data-cube", responses=responses)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("tag=v0.1.0\nversion=0.1.0\nupdate=true\n", result.stdout)
+        self.assertIn("tag=v0.1.0\nversion=0.1.0\nref=refs/tags/v0.1.0\nupdate=true\n", result.stdout)
 
         result = self.run_command("record", "data-cube", "--tag", "v0.1.0")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -275,8 +292,8 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         for step in steps[check + 1:-1]:
             with self.subTest(step=step["name"]):
                 self.assertIn("steps.release.outputs.update == 'true'", step["if"])
-        checkout = next(step for step in steps if step["name"] == "Checkout released project")
-        self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
+        checkout = next(step for step in steps if step["name"] == "Checkout documentation source")
+        self.assertEqual(checkout["with"]["ref"], "${{ steps.release.outputs.ref }}")
         publish = steps[-2]["run"]
         self.assertLess(publish.index("rsync "), publish.index("doc_release.py record"))
         self.assertLess(publish.index("doc_release.py record"), publish.index("git push"))

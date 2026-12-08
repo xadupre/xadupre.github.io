@@ -43,7 +43,6 @@ class TestDocReleasePublish(unittest.TestCase):
             json.dumps({
                 "onnx-light": "0.2.9",
                 "onnx-light-cpu": "0.2.9",
-                "yet-another-onnx-builder": "0.2.4",
                 "data-cube": None,
             }, indent=2) + "\n",
             encoding="utf-8",
@@ -151,6 +150,29 @@ class TestDocReleasePublish(unittest.TestCase):
             self.git(self.root, "--git-dir", str(self.remote), "show", "main:docs/release-versions.json")
         )
         self.assertEqual(versions["data-cube"], "0.1.0")
+
+    def test_publishes_yobx_with_its_source_revision_without_changing_release_versions(self):
+        project = "yet-another-onnx-builder"
+        generated = self.site / "_sources" / project / "dist/html"
+        generated.mkdir(parents=True)
+        (generated / "index.html").write_text("updated Yobx docs", encoding="utf-8")
+        marker = "docs/yobx-source-revision.txt"
+        release_versions = (self.site / "docs/release-versions.json").read_text(encoding="utf-8")
+        revision = "b" * 40
+        self.env.update({"PROJECT": project, "RELEASE_TAG": "", "SOURCE_REVISION": revision})
+
+        result = self.run_publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        remote = ("--git-dir", str(self.remote), "show")
+        self.assertEqual(
+            self.git(self.root, *remote, f"main:docs/{project}/index.html"), "updated Yobx docs"
+        )
+        self.assertEqual(
+            self.git(self.root, *remote, f"main:{marker}"), revision + "\n"
+        )
+        self.assertEqual(
+            self.git(self.root, *remote, "main:docs/release-versions.json"), release_versions
+        )
 
 
 if __name__ == "__main__":
