@@ -72,7 +72,8 @@ test("per-file history preserves zero, missing observations and legacy totals", 
 test("owner scope includes requested projects and excludes unrelated owner projects", () => {
   for (const repo of [
     "xadupre/onnx-light", "xadupre/onnx-light-cpu", "xadupre/yet-another-tool",
-    "xadupre/onnx-light-viewer", "xadupre/devdash-agents",
+    "xadupre/onnx-light-viewer", "xadupre/code-review-sankey",
+    "xadupre/repro-data-viewer",
     "onnx/onnx", "microsoft/onnxruntime-genai", "microsoft/onnxruntime-extensions",
     "ggml-org/llama.cpp", "vllm-project/vllm",
   ]) assert.equal(context.isTrackedProject(repo), true, repo);
@@ -81,6 +82,8 @@ test("owner scope includes requested projects and excludes unrelated owner proje
     "xadupre/onnx-lightish", "xadupre/devdash-agents-extra",
     "xadupre/arranged-agents",
     "xadupre/onnx-light-com-microsoft",
+    "xadupre/devdash-agents", "xadupre/yet-another-onnxruntime-extensions",
+    "xadupre/code-review-sankey-extra", "xadupre/repro-data-viewer-extra",
   ]) assert.equal(context.isTrackedProject(repo), false, repo);
 });
 
@@ -130,6 +133,8 @@ test("projects omit aggregate totals and preserve period and selectable file cur
     repositories: [
       {repository: "xadupre/onnx-asv-benchmark", total: 999, releases: []},
       {repository: "xadupre/onnx-light-com-microsoft", total: 998, releases: []},
+      {repository: "xadupre/devdash-agents", total: 997, releases: []},
+      {repository: "xadupre/yet-another-onnxruntime-extensions", total: 996, releases: []},
       {repository: "xadupre/onnx-light-empty", total: 0, releases: []},
       {repository: "onnx/onnx", total: 17, releases: [{
         tag: "v0", total: 5, prerelease: false,

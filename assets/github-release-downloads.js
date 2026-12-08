@@ -31,10 +31,11 @@ function formatCount(value) {
 }
 
 function isTrackedProject(repository) {
-  if (repository === "xadupre/onnx-light-com-microsoft") return false;
   if (!repository.startsWith("xadupre/")) return true;
   const name = repository.slice("xadupre/".length);
-  return name === "onnx-light" || name === "devdash-agents" ||
+  if (["onnx-light-com-microsoft", "devdash-agents",
+    "yet-another-onnxruntime-extensions"].includes(name)) return false;
+  return ["onnx-light", "code-review-sankey", "repro-data-viewer"].includes(name) ||
     name.startsWith("onnx-light-") || name.startsWith("yet-another-");
 }
 
