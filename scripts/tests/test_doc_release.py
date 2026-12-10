@@ -317,6 +317,46 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         self.assertIn("python -m sphinx -b html docs dist/html -W --keep-going", documentation["run"])
         self.assertIn("inputs.project != 'data-cube'", steps["Build documentation"]["if"])
 
+    def test_kernel_images_resolves_release_wheels_before_installing_docs(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        steps = {step["name"]: step for step in action["runs"]["steps"]}
+        resolve = steps["Resolve kernel-images release dependencies"]
+        install = steps["Install project documentation dependencies"]
+        self.assertIn("onnx-light-kernel-images[docs]", resolve["run"])
+        self.assertIn("RUNNER_TEMP/onnx-light-wheels", resolve["run"])
+        self.assertIn("resolve_onnx_light_dependencies.py", resolve["run"])
+        self.assertLess(
+            list(steps).index("Resolve kernel-images release dependencies"),
+            list(steps).index("Install project documentation dependencies"),
+        )
+        self.assertIn("inputs.project != 'onnx-light-cuda'", install["if"])
+
+    def test_cuda_docs_set_up_toolchain_before_building_package(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        steps = action["runs"]["steps"]
+        names = [step["name"] for step in steps]
+        self.assertLess(names.index("Install CUDA toolkit"), names.index("Build CUDA package"))
+        self.assertLess(
+            names.index("Build onnx-light for CUDA documentation"),
+            names.index("Build CUDA package"),
+        )
+        self.assertIn(
+            "CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)",
+            next(step for step in steps if step["name"] == "Set CUDA build parallelism")["run"],
+        )
+        self.assertEqual(
+            next(step for step in steps if step["name"] == "Install CUDA toolkit")["uses"],
+            "./_sources/onnx-light-cuda/.github/actions/setup-cuda",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
