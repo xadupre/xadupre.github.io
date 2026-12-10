@@ -6,11 +6,20 @@ Dashboard data are read from [`_public_data`](https://github.com/xadupre/_public
 Recorders not yet migrated there leave their snapshots stale or unavailable.
 Update times use the GitHub commits API, which is rate-limited for anonymous visitors.
 
-The `DOC:` workflows build documentation every Monday at 06:00 UTC, or when
-launched manually. Workflows for `onnx-light`, `onnx-light-cpu`,
-`yet-another-onnx-builder` and `data-cube` build newer stable releases and
-record their versions in `docs/release-versions.json`; `onnx-light-cuda` and
-`onnx-light-kernel-images` build from their `main` branches.
+The `DOC:` workflows run every Monday at 06:00 UTC and can also be launched
+manually. `onnx-light`, `onnx-light-cpu`, and `data-cube` build only stable
+GitHub releases newer than the version in `docs/release-versions.json`. A
+`null` version means documentation has not yet been published; the workflow
+waits for the first stable release.
+
+`yet-another-onnx-builder` (Yobx) builds the latest commit on its upstream
+default branch, even when there is no new GitHub release. It records the
+published commit in `docs/yobx-source-revision.txt` and skips rebuilding if the
+commit is unchanged.
+
+`onnx-light-cuda` and `onnx-light-kernel-images` build from their `main`
+branches.
+
 Manual runs must target the default branch. The workflows request a GitHub
 Pages build after publishing and retry an outdated deployment on later runs;
 Pages must remain configured to deploy from the root of the default branch.

@@ -16,7 +16,7 @@ runs:
       with:
         python-version: "3.12"
 
-    - name: Check latest release
+    - name: Check documentation source
       id: release
       shell: bash
       env:
@@ -32,14 +32,15 @@ runs:
         else
           echo "update=true" >> "$GITHUB_OUTPUT"
           echo "tag=$SOURCE_REF" >> "$GITHUB_OUTPUT"
+          echo "ref=refs/heads/$SOURCE_REF" >> "$GITHUB_OUTPUT"
         fi
 
-    - name: Checkout project source
+    - name: Checkout documentation source
       if: steps.release.outputs.update == 'true'
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         repository: xadupre/${{ inputs.project }}
-        ref: ${{ inputs.source-ref == 'release' && format('refs/tags/{0}', steps.release.outputs.tag) || format('refs/heads/{0}', inputs.source-ref) }}
+        ref: ${{ steps.release.outputs.ref }}
         path: _sources/${{ inputs.project }}
         persist-credentials: false
 
@@ -167,13 +168,13 @@ runs:
         GH_TOKEN: ${{ github.token }}
       run: |
         python scripts/resolve_onnx_light_dependencies.py \
-          --project "$GITHUB_WORKSPACE/_sources/yet-another-onnx-builder[category_encoders,docs,imblearn,lightgbm,op-db,polars,sklearn,sksurv,statsmodels,tensorflow,torch,transformers,xgboost]" \
+          --project "$GITHUB_WORKSPACE/_sources/yet-another-onnx-builder[category_encoders,docs,imblearn,lightgbm,op-db,perpetual,polars,sklearn,sksurv,statsmodels,tensorflow,torch,transformers,xgboost]" \
           --wheelhouse "$RUNNER_TEMP/onnx-light-wheels"
 
     - name: Install builder documentation dependencies
       if: steps.release.outputs.update == 'true' && inputs.project == 'yet-another-onnx-builder'
       shell: bash
-      run: python -m pip install -e "./_sources/yet-another-onnx-builder[category_encoders,docs,imblearn,lightgbm,op-db,polars,sklearn,sksurv,statsmodels,tensorflow,torch,transformers,xgboost]"
+      run: python -m pip install -e "./_sources/yet-another-onnx-builder[category_encoders,docs,imblearn,lightgbm,op-db,perpetual,polars,sklearn,sksurv,statsmodels,tensorflow,torch,transformers,xgboost]"
 
     - name: Build TensorFlow examples
       if: steps.release.outputs.update == 'true' && inputs.project == 'yet-another-onnx-builder'
@@ -220,24 +221,34 @@ runs:
         PROJECT: ${{ inputs.project }}
         RELEASE_TAG: ${{ steps.release.outputs.tag }}
         SOURCE_REF: ${{ inputs.source-ref }}
+        SOURCE_REVISION: ${{ steps.release.outputs.revision }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       run: |
         test -s "_sources/$PROJECT/dist/html/index.html"
         rsync -ac --delete "_sources/$PROJECT/dist/html/" "docs/$PROJECT/"
-        if [ "$SOURCE_REF" = release ]; then
+        if [[ "$PROJECT" == "yet-another-onnx-builder" ]]; then
+          marker=docs/yobx-source-revision.txt
+          printf '%s\n' "$SOURCE_REVISION" > "$marker"
+          version="$SOURCE_REVISION"
+        elif [ "$SOURCE_REF" = release ]; then
+          marker=docs/release-versions.json
           python scripts/doc_release.py record "$PROJECT" --tag "$RELEASE_TAG"
+          version="$RELEASE_TAG"
+        else
+          marker=
+          version="$SOURCE_REF"
         fi
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add -A -- "docs/$PROJECT"
-        if [ "$SOURCE_REF" = release ]; then
-          git add -- docs/release-versions.json
+        if [ -n "$marker" ]; then
+          git add -- "$marker"
         fi
         if git diff --cached --quiet; then
           echo "Documentation is already up to date."
           exit 0
         fi
-        git commit -m "Update $PROJECT documentation to $RELEASE_TAG"
+        git commit -m "Update $PROJECT documentation to $version"
         gh auth setup-git
         for attempt in 1 2 3; do
           git pull --rebase origin "$DEFAULT_BRANCH"
