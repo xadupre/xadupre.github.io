@@ -10,7 +10,7 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-ACTION = ROOT / ".github/actions/build-release-docs/action.yml"
+ACTION = ROOT / ".github/actions/publish-release-docs/action.yml"
 
 
 class TestDocReleasePublish(unittest.TestCase):
@@ -55,7 +55,7 @@ class TestDocReleasePublish(unittest.TestCase):
         self.git(self.root, "clone", str(self.remote), str(self.other))
         self.configure(self.other)
 
-        generated = self.site / "_sources/onnx-light/dist/html"
+        generated = self.site / "_documentation"
         generated.mkdir(parents=True)
         (generated / "index.html").write_text("new", encoding="utf-8")
         tools = self.root / "bin"
@@ -136,8 +136,7 @@ class TestDocReleasePublish(unittest.TestCase):
         )
 
     def test_publishes_first_data_cube_release(self):
-        generated = self.site / "_sources/data-cube/dist/html"
-        generated.mkdir(parents=True)
+        generated = self.site / "_documentation"
         (generated / "index.html").write_text("first release", encoding="utf-8")
         self.env.update({"PROJECT": "data-cube", "RELEASE_TAG": "v0.1.0"})
 
@@ -154,8 +153,7 @@ class TestDocReleasePublish(unittest.TestCase):
 
     def test_publishes_yobx_with_its_source_revision_without_changing_release_versions(self):
         project = "yet-another-onnx-builder"
-        generated = self.site / "_sources" / project / "dist/html"
-        generated.mkdir(parents=True)
+        generated = self.site / "_documentation"
         (generated / "index.html").write_text("updated Yobx docs", encoding="utf-8")
         marker = "docs/yobx-source-revision.txt"
         release_versions = (self.site / "docs/release-versions.json").read_text(encoding="utf-8")
@@ -173,6 +171,33 @@ class TestDocReleasePublish(unittest.TestCase):
         )
         self.assertEqual(
             self.git(self.root, *remote, "main:docs/release-versions.json"), release_versions
+        )
+
+    def test_publishes_branch_artifact_without_changing_release_versions(self):
+        project = "onnx-light-cuda"
+        generated = self.site / "_documentation"
+        (generated / ".nojekyll").touch()
+        release_versions = (self.site / "docs/release-versions.json").read_text(encoding="utf-8")
+        self.env.update({"PROJECT": project, "SOURCE_REF": "main", "RELEASE_TAG": "main"})
+
+        result = self.run_publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        remote = ("--git-dir", str(self.remote), "show")
+        self.assertEqual(
+            self.git(self.root, *remote, f"main:docs/{project}/index.html"), "new"
+        )
+        self.git(self.root, *remote, f"main:docs/{project}/.nojekyll")
+        self.assertEqual(
+            self.git(self.root, *remote, "main:docs/release-versions.json"), release_versions
+        )
+
+    def test_missing_artifact_index_fails_without_publishing(self):
+        (self.site / "_documentation/index.html").unlink()
+        result = self.run_publish()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            self.git(self.root, "--git-dir", str(self.remote), "show", "main:docs/onnx-light/index.html"),
+            "old",
         )
 
 

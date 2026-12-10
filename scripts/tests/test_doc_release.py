@@ -270,10 +270,9 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
                     workflow["concurrency"],
                     {"group": "documentation-releases", "queue": "max"},
                 )
-                self.assertEqual(
-                    workflow["permissions"], {"contents": "write", "pages": "write"}
-                )
+                self.assertEqual(workflow["permissions"], {})
                 job = workflow["jobs"]["documentation"]
+                self.assertEqual(job["permissions"], {"contents": "read"})
                 self.assertEqual(job["name"], f"DOC: {project}")
                 site, action = job["steps"]
                 self.assertEqual(
@@ -283,8 +282,30 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
                 self.assertFalse(site["with"]["persist-credentials"])
                 self.assertEqual(action["uses"], "./.github/actions/build-release-docs")
                 self.assertEqual(action["with"]["project"], project)
+                self.assertEqual(
+                    job["outputs"],
+                    {
+                        key: "${{ steps.build.outputs." + key + " }}"
+                        for key in ("update", "tag", "revision")
+                    },
+                )
+                publish = workflow["jobs"]["publish"]
+                self.assertEqual(publish["needs"], "documentation")
+                self.assertEqual(
+                    publish["permissions"], {"contents": "write", "pages": "write"}
+                )
+                self.assertNotIn("if", publish)
+                publish_site, publish_action = publish["steps"]
+                self.assertFalse(publish_site["with"]["persist-credentials"])
+                self.assertEqual(publish_action["uses"], "./.github/actions/publish-release-docs")
+                self.assertEqual(publish_action["with"]["project"], project)
+                for key in ("update", "tag", "revision"):
+                    self.assertEqual(
+                        publish_action["with"][key], "${{ needs.documentation.outputs." + key + " }}"
+                    )
                 if project in {"onnx-light-cuda", "onnx-light-kernel-images"}:
                     self.assertEqual(action["with"]["source-ref"], "main")
+                    self.assertEqual(publish_action["with"]["source-ref"], "main")
 
     def test_build_is_gated_but_pages_can_recover_without_a_new_release(self):
         action = yaml.safe_load(
@@ -294,7 +315,7 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         )
         steps = action["runs"]["steps"]
         check = next(i for i, step in enumerate(steps) if step.get("id") == "release")
-        for step in steps[check + 1:-1]:
+        for step in steps[check + 1:]:
             with self.subTest(step=step["name"]):
                 self.assertIn("steps.release.outputs.update == 'true'", step["if"])
         checkout = next(step for step in steps if step["name"] == "Checkout documentation source")
@@ -302,14 +323,40 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
             checkout["with"]["ref"],
             "${{ steps.release.outputs.ref }}",
         )
-        publish = steps[-2]["run"]
+        upload = steps[-1]
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+        self.assertTrue(upload["with"]["include-hidden-files"])
+        self.assertFalse(any("git push" in step.get("run", "") for step in steps))
+        publish_action = yaml.safe_load(
+            (ROOT / ".github/actions/publish-release-docs/action.yml").read_text(encoding="utf-8")
+        )
+        publish_steps = publish_action["runs"]["steps"]
+        download = next(step for step in publish_steps if step["name"] == "Download generated documentation")
+        self.assertEqual(download["with"]["name"], upload["with"]["name"])
+        self.assertEqual(download["if"], "inputs.update == 'true'")
+        publish_step = publish_steps[-2]
+        self.assertEqual(publish_step["if"], "inputs.update == 'true'")
+        publish = publish_step["run"]
         self.assertLess(publish.index("rsync "), publish.index("doc_release.py record"))
         self.assertLess(publish.index("doc_release.py record"), publish.index("git push"))
         self.assertIn("git pull --rebase", publish)
         self.assertIn("git diff --cached --quiet", publish)
-        self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
-        self.assertNotIn("if", steps[-1])
-        self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
+        self.assertEqual(publish_steps[-1]["name"], "Ensure GitHub Pages is current")
+        self.assertNotIn("if", publish_steps[-1])
+        self.assertIn("scripts/ensure_pages_build.py", publish_steps[-1]["run"])
+
+    def test_all_documentation_actions_use_python_314(self):
+        for name in ("build-release-docs", "publish-release-docs"):
+            with self.subTest(action=name):
+                action = yaml.safe_load(
+                    (ROOT / ".github/actions" / name / "action.yml").read_text(encoding="utf-8")
+                )
+                setup = action["runs"]["steps"][0]
+                self.assertEqual(setup["with"]["python-version"], "3.14")
+        publish = yaml.safe_load(
+            (ROOT / ".github/actions/publish-release-docs/action.yml").read_text(encoding="utf-8")
+        )
+        self.assertFalse(any("_sources/" in str(step) for step in publish["runs"]["steps"]))
 
     def test_yobx_resolves_and_installs_the_same_documentation_extras(self):
         action = yaml.safe_load(

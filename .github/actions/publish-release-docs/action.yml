@@ -1,0 +1,93 @@
+name: Publish project documentation
+description: Publish generated HTML on a fresh runner without building upstream code.
+inputs:
+  project:
+    description: Project whose documentation should be published.
+    required: true
+  update:
+    description: Whether the build produced updated documentation.
+    required: true
+  tag:
+    description: Release tag used for the build.
+    required: false
+  revision:
+    description: Source revision used for the build.
+    required: false
+  source-ref:
+    description: Source branch, or "release" for the project's default tracking mode.
+    required: false
+    default: release
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      with:
+        python-version: "3.14"
+
+    - name: Install publication dependencies
+      if: inputs.update == 'true' && inputs.source-ref == 'release' && inputs.project != 'yet-another-onnx-builder'
+      shell: bash
+      run: python -m pip install packaging
+
+    - name: Download generated documentation
+      if: inputs.update == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: documentation-${{ inputs.project }}
+        path: _documentation
+
+    - name: Commit documentation and release marker
+      if: inputs.update == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PROJECT: ${{ inputs.project }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        SOURCE_REF: ${{ inputs.source-ref }}
+        SOURCE_REVISION: ${{ inputs.revision }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        test -s "_documentation/index.html"
+        rsync -ac --delete "_documentation/" "docs/$PROJECT/"
+        if [[ "$PROJECT" == "yet-another-onnx-builder" ]]; then
+          marker=docs/yobx-source-revision.txt
+          printf '%s\n' "$SOURCE_REVISION" > "$marker"
+          version="$SOURCE_REVISION"
+        elif [ "$SOURCE_REF" = release ]; then
+          marker=docs/release-versions.json
+          python scripts/doc_release.py record "$PROJECT" --tag "$RELEASE_TAG"
+          version="$RELEASE_TAG"
+        else
+          marker=
+          version="$SOURCE_REF"
+        fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add -A -- "docs/$PROJECT"
+        if [ -n "$marker" ]; then
+          git add -- "$marker"
+        fi
+        if git diff --cached --quiet; then
+          echo "Documentation is already up to date."
+          exit 0
+        fi
+        git commit -m "Update $PROJECT documentation to $version"
+        gh auth setup-git
+        for attempt in 1 2 3; do
+          git pull --rebase origin "$DEFAULT_BRANCH"
+          if git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"; then
+            exit 0
+          fi
+          echo "Push failed on attempt $attempt; retrying against the latest branch." >&2
+        done
+        exit 1
+
+    - name: Ensure GitHub Pages is current
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      run: |
+        python scripts/ensure_pages_build.py \
+          --repository "$GITHUB_REPOSITORY" --branch "$DEFAULT_BRANCH"
