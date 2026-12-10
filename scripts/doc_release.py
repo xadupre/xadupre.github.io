@@ -1,4 +1,4 @@
-"""Check and record the releases used to publish the documentation."""
+"""Check documentation sources and record published releases."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 from packaging.version import Version
@@ -13,7 +14,27 @@ from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSIONS = ROOT / "docs" / "release-versions.json"
-PROJECTS = ("onnx-light", "onnx-light-cpu", "yet-another-onnx-builder", "data-cube")
+RELEASE_PROJECTS = ("onnx-light", "onnx-light-cpu", "data-cube")
+YOBX = "yet-another-onnx-builder"
+PROJECTS = (*RELEASE_PROJECTS, YOBX)
+
+
+def check_yobx_source() -> None:
+    # Without a sha parameter, the commits API lists the default branch.
+    result = subprocess.run(
+        ["gh", "api", f"repos/xadupre/{YOBX}/commits?per_page=1", "--jq", ".[0].sha"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Cannot retrieve the default branch for {YOBX}: {result.stderr.strip()}")
+    revision = result.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError(f"Invalid documentation source revision for {YOBX}: {revision!r}")
+    marker = ROOT / "docs" / "yobx-source-revision.txt"
+    current = marker.read_text(encoding="utf-8").strip() if marker.exists() else None
+    print(f"{YOBX}: documented={current}, default-branch={revision}", flush=True)
+    output({"ref": revision, "revision": revision, "update": str(current != revision).lower()})
 
 
 def release_version(tag: str) -> Version:
@@ -64,7 +85,7 @@ def read_versions(path: Path | None = None) -> dict[str, str | None]:
     if path is None:
         path = VERSIONS
     versions = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(versions, dict) or set(versions) != set(PROJECTS):
+    if not isinstance(versions, dict) or set(versions) != set(RELEASE_PROJECTS):
         raise ValueError(f"Invalid documentation release versions in {path}")
     for version in versions.values():
         if version is None:
@@ -90,6 +111,12 @@ def main() -> None:
     parser.add_argument("project", choices=PROJECTS)
     parser.add_argument("--tag")
     args = parser.parse_args()
+
+    if args.project == YOBX:
+        if args.command != "check" or args.tag is not None:
+            parser.error(f"{YOBX} tracks its default branch; use check without --tag")
+        check_yobx_source()
+        return
 
     if args.command == "record":
         if not args.tag:
@@ -117,6 +144,7 @@ def main() -> None:
     values = {"tag": tag, "version": str(version)}
     if args.command == "check":
         documented = release_version(current) if current is not None else None
+        values["ref"] = f"refs/tags/{tag}"
         values["update"] = str(documented is None or version > documented).lower()
         print(f"{args.project}: documented={documented}, latest={version}", flush=True)
     output(values)
