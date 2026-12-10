@@ -236,6 +236,8 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
             "doc_onnx_light_cpu.yml": "onnx-light-cpu",
             "doc_yet_another_onnx_builder.yml": "yet-another-onnx-builder",
             "doc_data_cube.yml": "data-cube",
+            "doc_onnx_light_cuda.yml": "onnx-light-cuda",
+            "doc_onnx_light_kernel_images.yml": "onnx-light-kernel-images",
         }
         for filename, project in workflows.items():
             with self.subTest(project=project):
@@ -263,6 +265,8 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
                 self.assertFalse(site["with"]["persist-credentials"])
                 self.assertEqual(action["uses"], "./.github/actions/build-release-docs")
                 self.assertEqual(action["with"]["project"], project)
+                if project in {"onnx-light-cuda", "onnx-light-kernel-images"}:
+                    self.assertEqual(action["with"]["source-ref"], "main")
 
     def test_build_is_gated_but_pages_can_recover_without_a_new_release(self):
         action = yaml.safe_load(
@@ -275,12 +279,16 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         for step in steps[check + 1:-1]:
             with self.subTest(step=step["name"]):
                 self.assertIn("steps.release.outputs.update == 'true'", step["if"])
-        checkout = next(step for step in steps if step["name"] == "Checkout released project")
-        self.assertEqual(checkout["with"]["ref"], "refs/tags/${{ steps.release.outputs.tag }}")
+        checkout = next(step for step in steps if step["name"] == "Checkout project source")
+        self.assertEqual(
+            checkout["with"]["ref"],
+            "${{ inputs.source-ref == 'release' && format('refs/tags/{0}', steps.release.outputs.tag) || format('refs/heads/{0}', inputs.source-ref) }}",
+        )
         publish = steps[-2]["run"]
         self.assertLess(publish.index("rsync "), publish.index("doc_release.py record"))
         self.assertLess(publish.index("doc_release.py record"), publish.index("git push"))
         self.assertIn("git pull --rebase", publish)
+        self.assertIn("git diff --cached --quiet", publish)
         self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
         self.assertNotIn("if", steps[-1])
         self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
