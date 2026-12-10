@@ -17,6 +17,9 @@ default branch, even when there is no new GitHub release. It records the
 published commit in `docs/yobx-source-revision.txt` and skips rebuilding if the
 commit is unchanged.
 
+`onnx-light-cuda` and `onnx-light-kernel-images` build from their `main`
+branches.
+
 Manual runs must target the default branch. The workflows request a GitHub
 Pages build after publishing and retry an outdated deployment on later runs;
 Pages must remain configured to deploy from the root of the default branch.

@@ -67,6 +67,7 @@ class TestDocReleasePublish(unittest.TestCase):
             "PATH": f"{tools}{os.pathsep}{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
             "PROJECT": "onnx-light",
             "RELEASE_TAG": "v0.2.10",
+            "SOURCE_REF": "release",
             "DEFAULT_BRANCH": "main",
             "GH_TOKEN": "test-token",
         })

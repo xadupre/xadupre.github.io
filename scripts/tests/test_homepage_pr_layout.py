@@ -97,7 +97,7 @@ class TestHomepagePrLayout(unittest.TestCase):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
         self.assertEqual(parser.navs[0][0], "libraries-title")
-        self.assertEqual(parser.documentation_icons, ["true", "true", "true", "true"])
+        self.assertEqual(parser.documentation_icons, ["true"] * 6)
         self.assertEqual(
             parser.navs[0][1],
             [
@@ -105,6 +105,13 @@ class TestHomepagePrLayout(unittest.TestCase):
                 ("docs/onnx-light/", "Documentation"),
                 ("https://github.com/xadupre/onnx-light-cpu", "onnx-light-cpu"),
                 ("docs/onnx-light-cpu/", "Documentation"),
+                ("https://github.com/xadupre/onnx-light-cuda", "onnx-light-cuda"),
+                ("docs/onnx-light-cuda/", "Documentation"),
+                (
+                    "https://github.com/xadupre/onnx-light-kernel-images",
+                    "onnx-light-kernel-images",
+                ),
+                ("docs/onnx-light-kernel-images/", "Documentation"),
                 (
                     "https://github.com/xadupre/yet-another-onnx-builder",
                     "yet-another-onnx-builder",
@@ -124,7 +131,13 @@ class TestHomepagePrLayout(unittest.TestCase):
         for href, _ in parser.links:
             if href.startswith("docs/"):
                 with self.subTest(href=href):
-                    self.assertTrue((ROOT / href / "index.html").is_file())
+                    project = href.removeprefix("docs/").rstrip("/")
+                    if project in {"onnx-light-cuda", "onnx-light-kernel-images"}:
+                        self.assertTrue(
+                            (ROOT / ".github/workflows" / f"doc_{project.replace('-', '_')}.yml").is_file()
+                        )
+                    else:
+                        self.assertTrue((ROOT / href / "index.html").is_file())
         self.assertEqual(parser.scripts, [])
 
     def test_vscode_extensions_banner_follows_projects(self):

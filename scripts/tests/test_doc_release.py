@@ -254,6 +254,8 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
             "doc_onnx_light_cpu.yml": "onnx-light-cpu",
             "doc_yet_another_onnx_builder.yml": "yet-another-onnx-builder",
             "doc_data_cube.yml": "data-cube",
+            "doc_onnx_light_cuda.yml": "onnx-light-cuda",
+            "doc_onnx_light_kernel_images.yml": "onnx-light-kernel-images",
         }
         for filename, project in workflows.items():
             with self.subTest(project=project):
@@ -281,6 +283,8 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
                 self.assertFalse(site["with"]["persist-credentials"])
                 self.assertEqual(action["uses"], "./.github/actions/build-release-docs")
                 self.assertEqual(action["with"]["project"], project)
+                if project in {"onnx-light-cuda", "onnx-light-kernel-images"}:
+                    self.assertEqual(action["with"]["source-ref"], "main")
 
     def test_build_is_gated_but_pages_can_recover_without_a_new_release(self):
         action = yaml.safe_load(
@@ -294,11 +298,15 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
             with self.subTest(step=step["name"]):
                 self.assertIn("steps.release.outputs.update == 'true'", step["if"])
         checkout = next(step for step in steps if step["name"] == "Checkout documentation source")
-        self.assertEqual(checkout["with"]["ref"], "${{ steps.release.outputs.ref }}")
+        self.assertEqual(
+            checkout["with"]["ref"],
+            "${{ steps.release.outputs.ref }}",
+        )
         publish = steps[-2]["run"]
         self.assertLess(publish.index("rsync "), publish.index("doc_release.py record"))
         self.assertLess(publish.index("doc_release.py record"), publish.index("git push"))
         self.assertIn("git pull --rebase", publish)
+        self.assertIn("git diff --cached --quiet", publish)
         self.assertEqual(steps[-1]["name"], "Ensure GitHub Pages is current")
         self.assertNotIn("if", steps[-1])
         self.assertIn("scripts/ensure_pages_build.py", steps[-1]["run"])
@@ -338,6 +346,46 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         self.assertEqual(documentation["env"]["MPLBACKEND"], "Agg")
         self.assertIn("python -m sphinx -b html docs dist/html -W --keep-going", documentation["run"])
         self.assertIn("inputs.project != 'data-cube'", steps["Build documentation"]["if"])
+
+    def test_kernel_images_resolves_release_wheels_before_installing_docs(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        steps = {step["name"]: step for step in action["runs"]["steps"]}
+        resolve = steps["Resolve kernel-images release dependencies"]
+        install = steps["Install project documentation dependencies"]
+        self.assertIn("onnx-light-kernel-images[docs]", resolve["run"])
+        self.assertIn("RUNNER_TEMP/onnx-light-wheels", resolve["run"])
+        self.assertIn("resolve_onnx_light_dependencies.py", resolve["run"])
+        self.assertLess(
+            list(steps).index("Resolve kernel-images release dependencies"),
+            list(steps).index("Install project documentation dependencies"),
+        )
+        self.assertIn("inputs.project != 'onnx-light-cuda'", install["if"])
+
+    def test_cuda_docs_set_up_toolchain_before_building_package(self):
+        action = yaml.safe_load(
+            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(
+                encoding="utf-8"
+            )
+        )
+        steps = action["runs"]["steps"]
+        names = [step["name"] for step in steps]
+        self.assertLess(names.index("Install CUDA toolkit"), names.index("Build CUDA package"))
+        self.assertLess(
+            names.index("Build onnx-light for CUDA documentation"),
+            names.index("Build CUDA package"),
+        )
+        self.assertIn(
+            "CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)",
+            next(step for step in steps if step["name"] == "Set CUDA build parallelism")["run"],
+        )
+        self.assertEqual(
+            next(step for step in steps if step["name"] == "Install CUDA toolkit")["uses"],
+            "./_sources/onnx-light-cuda/.github/actions/setup-cuda",
+        )
 
 
 if __name__ == "__main__":
