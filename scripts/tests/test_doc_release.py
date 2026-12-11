@@ -282,10 +282,6 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
                 self.assertFalse(site["with"]["persist-credentials"])
                 self.assertEqual(action["uses"], "./.github/actions/build-release-docs")
                 self.assertEqual(action["with"]["project"], project)
-                if project in {"data-cube", "onnx-light-cuda"}:
-                    self.assertNotIn("python-version", action["with"])
-                else:
-                    self.assertEqual(action["with"]["python-version"], "3.14")
                 self.assertEqual(
                     job["outputs"],
                     {
@@ -349,19 +345,17 @@ class TestReleaseDocumentationWorkflow(unittest.TestCase):
         self.assertNotIn("if", publish_steps[-1])
         self.assertIn("scripts/ensure_pages_build.py", publish_steps[-1]["run"])
 
-    def test_documentation_actions_default_to_python_315(self):
-        build = yaml.safe_load(
-            (ROOT / ".github/actions/build-release-docs/action.yml").read_text(encoding="utf-8")
-        )
-        self.assertEqual(build["inputs"]["python-version"]["default"], "3.15")
-        self.assertEqual(
-            build["runs"]["steps"][0]["with"]["python-version"],
-            "${{ inputs.python-version }}",
-        )
+    def test_all_documentation_actions_use_python_314(self):
+        for name in ("build-release-docs", "publish-release-docs"):
+            with self.subTest(action=name):
+                action = yaml.safe_load(
+                    (ROOT / ".github/actions" / name / "action.yml").read_text(encoding="utf-8")
+                )
+                setup = action["runs"]["steps"][0]
+                self.assertEqual(setup["with"]["python-version"], "3.14")
         publish = yaml.safe_load(
             (ROOT / ".github/actions/publish-release-docs/action.yml").read_text(encoding="utf-8")
         )
-        self.assertEqual(publish["runs"]["steps"][0]["with"]["python-version"], "3.15")
         self.assertFalse(any("_sources/" in str(step) for step in publish["runs"]["steps"]))
 
     def test_yobx_resolves_and_installs_the_same_documentation_extras(self):
