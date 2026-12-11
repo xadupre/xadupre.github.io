@@ -20,11 +20,13 @@ commit is unchanged.
 `onnx-light-cuda` and `onnx-light-kernel-images` build from their `main`
 branches.
 
-All documentation jobs use Python 3.14. Generation runs with read-only
-repository permissions. Only a separate publication job, on a fresh runner
-after a successful build, receives write permissions for repository contents
-and GitHub Pages. It downloads the generated HTML artifact without rebuilding
-or executing upstream project code.
+Documentation jobs use Python 3.15 by default. The `onnx-light`,
+`onnx-light-cpu`, and Yobx builds stay on Python 3.14 for ONNX Runtime,
+and `onnx-light-kernel-images` stays on 3.14 for the ONNX Light release wheel.
+Generation runs with read-only repository permissions. Only a separate
+publication job, on a fresh runner after a successful build, receives write
+permissions for repository contents and GitHub Pages. It downloads the
+generated HTML artifact without rebuilding or executing upstream project code.
 
 Manual runs must target the default branch. The workflows request a GitHub
 Pages build after publishing and retry an outdated deployment on later runs;
