@@ -3,7 +3,6 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -240,6 +239,9 @@ class TestHomepagePrLayout(unittest.TestCase):
 
     def test_shared_activity_dashboards_use_shared_assets(self):
         for project, repo in (
+            ("onnxruntime", "microsoft/onnxruntime"),
+            ("onnxruntime-genai", "microsoft/onnxruntime-genai"),
+            ("onnxruntime-extensions", "microsoft/onnxruntime-extensions"),
             ("sglang", "sgl-project/sglang"),
             ("scikit-learn", "scikit-learn/scikit-learn"),
         ):
@@ -251,6 +253,7 @@ class TestHomepagePrLayout(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn(f'data-pr-activity="{repo}"', page)
+        self.assertIn(f'href="https://github.com/{repo}/pulls"', page)
         self.assertIn('src="../../assets/chart-loader.js"', page)
         self.assertIn('href="../../assets/pr-activity.css"', page)
         self.assertIn('src="../../assets/pr-activity.js"', page)
