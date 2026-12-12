@@ -243,6 +243,7 @@ class TestHomepagePrLayout(unittest.TestCase):
             ("onnxruntime-genai", "microsoft/onnxruntime-genai"),
             ("onnxruntime-extensions", "microsoft/onnxruntime-extensions"),
             ("sglang", "sgl-project/sglang"),
+            ("vllm.cpp", "localai-org/vllm.cpp"),
             ("scikit-learn", "scikit-learn/scikit-learn"),
         ):
             with self.subTest(project=project):
