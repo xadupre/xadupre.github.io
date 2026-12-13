@@ -139,6 +139,20 @@ class TestHomepagePrLayout(unittest.TestCase):
                         self.assertTrue((ROOT / href / "index.html").is_file())
         self.assertEqual(parser.scripts, [])
 
+    def test_onnx_light_description_uses_help_tooltip(self):
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        description = (
+            "An alternative implementation of the ONNX standard with no Protobuf dependency."
+        )
+        self.assertRegex(
+            page,
+            r'<span class="project-help" tabindex="0" role="img" aria-label="About onnx-light" '
+            r'aria-describedby="([\w-]+)">\?</span>\s*'
+            r'<span class="project-tooltip" role="tooltip" id="\1">\s*'
+            r'An alternative implementation of the ONNX standard with no Protobuf dependency\.\s*</span>',
+        )
+        self.assertEqual(page.count(description), 1)
+
     def test_vscode_extensions_banner_follows_projects(self):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
