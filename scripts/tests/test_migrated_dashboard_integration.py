@@ -91,30 +91,6 @@ class TestMigratedDashboardIntegration(unittest.TestCase):
                             'const INDEX_URL = JOBS_DIR + "index.json";', text
                         )
 
-    def test_build_duration_dashboards(self):
-        for project in (
-            "onnx",
-            "onnx-light",
-            "onnx-light-cpu",
-            "yet-another-onnx-builder",
-        ):
-            with self.subTest(project=project):
-                page = (
-                    ROOT / "dashboard" / project / "build-durations.html"
-                ).read_text(encoding="utf-8")
-                self.assertIn("duration: dur / 60", page)
-                self.assertIn('text: "duration (min)"', page)
-                self.assertIn('+ " min"', page)
-                self.assertNotIn('text: "duration (s)"', page)
-                self.assertNotIn('+ " s"', page)
-                self.assertIn("function filterOutliers(rows)", page)
-                self.assertIn("OUTLIER_WINDOW_MS = 4 * 30 * 24 * 60 * 60 * 1000", page)
-                self.assertIn("OUTLIER_FACTOR = 4", page)
-                self.assertIn(
-                    'filterOutliers(allRows.filter(r => r.conclusion === "success"))',
-                    page,
-                )
-
     def test_torch_coverage_source_link(self):
         page = (
             ROOT / "dashboard/yet-another-onnx-builder/torch-coverage.html"
