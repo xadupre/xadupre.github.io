@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>onnx-light vs ONNX: model manipulation benchmarks</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="../../logo.svg" />
+<style>
+body { margin:0; padding:1.5em; background:#0d1117; color:#c9d1d9; font-family:sans-serif; }
+a { color:#58a6ff; }
+header, .controls, #message, footer { text-align:center; }
+h1 { font-size:1.5em; }
+h2 { font-size:1.1em; }
+main { max-width:1600px; margin:auto; }
+.controls { display:flex; flex-wrap:wrap; gap:1em; justify-content:center; margin:1.5em 0; }
+select { max-width:100%; margin-left:.4em; padding:.4em; background:#161b22; color:#c9d1d9; border:1px solid #30363d; }
+.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1em; }
+.panel { background:#161b22; padding:1em; border-radius:12px; }
+.chart { position:relative; height:40vh; min-height:280px; }
+.table-wrap { overflow:auto; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th, td { padding:.6em; border-bottom:1px solid #30363d; text-align:left; white-space:nowrap; }
+.hint, footer { color:#8b949e; font-size:.85em; }
+#message { color:#d29922; padding:1em; }
+details { margin:1.5em 0; line-height:1.5; }
+[hidden] { display:none !important; }
+@media (max-width:900px) { .pair { grid-template-columns:1fr; } }
+</style>
+<script src="../../assets/chart-loader.js"></script>
+<script defer src="../../assets/model-benchmark.js"></script>
+</head>
+<body>
+<main>
+<header>
+  <a href="../../index.html">&larr; back to home</a>
+  <h1>onnx-light vs ONNX &mdash; model manipulation</h1>
+  <p>Metadata, shape inference, ModelProto I/O, serialization, construction and optimization.</p>
+  <a href="https://github.com/xadupre/_public_data/actions/workflows/record_onnx_model_benchmark.yml">Weekly collector</a>
+  &middot; <a href="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark.json">Raw measurements</a>
+  &middot; <a href="onnx-time.html">Large-model load/save benchmarks</a>
+</header>
+<div class="controls">
+  <label>Scenario <select id="scenario"></select></label>
+  <label>Operation <select id="operation"></select></label>
+  <label>Machine <select id="machine"><option value="">All machines</option></select></label>
+  <label>Metric <select id="metric">
+    <option value="median">Median</option>
+    <option value="avg">Average</option>
+    <option value="min">Minimum</option>
+    <option value="max">Maximum</option>
+  </select></label>
+</div>
+<p id="message" role="status" aria-live="polite">Loading measurements&hellip;</p>
+<div id="results" hidden>
+  <p id="scenario-info" class="hint"></p>
+  <div class="pair">
+    <section class="panel">
+      <h2>Timing history (lower is better)</h2>
+      <div class="chart"><canvas id="timing-chart" role="img" aria-label="Model operation timing history"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Speedup over ONNX (higher is better)</h2>
+      <p id="speedup-note" class="hint"></p>
+      <div class="chart"><canvas id="speedup-chart" role="img" aria-label="Same-run speedup over ONNX"></canvas></div>
+    </section>
+  </div>
+  <p class="hint">Solid: onnx-light; dotted: ONNX. Speedups compare the same operation, input and run only.
+    Drag to pan, scroll/pinch to zoom; double-click to reset.</p>
+  <h2>Latest measurements per machine</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Library</th><th>Time (ms)</th><th>Speedup</th><th>Samples</th><th>Version</th><th>Date (UTC)</th><th>Machine</th></tr></thead>
+      <tbody id="latest"></tbody>
+    </table>
+  </div>
+</div>
+<details>
+  <summary>Measurement protocol and limits</summary>
+  <p>The four-layer Qwen3-like backend fixture keeps large weights as metadata-only shape/type descriptors:
+    no pretrained weights are downloaded or materialized. It measures graph/protobuf work, not
+    loading a complete pretrained Qwen3. The synthetic Add/Cast/Identity/Relu chains use real inline
+    tensor data (1 MiB by default) at 100, 500 and 2000 nodes.</p>
+  <p>Both libraries receive the same serialized input. Fresh input preparation, conversions and
+    validation are outside the timer. Serialization and parsing operate in memory; file reads
+    use the warmed OS cache, and file writes do not call fsync. Model construction includes
+    finalization: onnx-light GraphBuilder versus ONNX's onnx.helper.</p>
+  <p>Metadata read/write traverses/edits protobuf fields. Graph annotations compute and write
+    value/node tags, inplace/release-after information and peak-memory estimates; their shape
+    context is prepared beforehand. Shape inference starts without intermediate or computed-output shapes;
+    ONNX uses strict mode with data propagation. Optimization uses onnx-light's standard patterns
+    on a prepared GraphBuilder, including model export. ONNX has no native graph-annotation or
+    optimization API: these entries are explicitly unsupported, not zero-time results.</p>
+  <p>Raw samples, repeat/warmup counts, library versions, input hashes, model sizes and runner
+    descriptions are in the data file. Times from different machines or input revisions should
+    not be interpreted as regressions without checking these details.</p>
+</details>
+<footer class="data-updated" data-source="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark.json"></footer>
+</main>
+<script src="../../assets/last-updated.js"></script>
+</body>
+</html>
