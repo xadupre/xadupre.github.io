@@ -2,38 +2,49 @@
 
 ![Repo size](https://img.shields.io/github/repo-size/xadupre/xadupre.github.io)
 
-Dashboard data are read from [`_public_data`](https://github.com/xadupre/_public_data).
-Recorders not yet migrated there leave their snapshots stale or unavailable.
-Update times use the GitHub commits API, which is rate-limited for anonymous visitors.
+This repository hosts [Xavier Dupré's GitHub Pages site](https://xadupre.github.io/):
+C++ and Python library documentation, links to VS Code extensions, and
+dashboards for benchmarks, coverage, downloads, stars, and pull requests.
 
-The [model manipulation benchmark](dashboard/onnx-light/model-benchmark.html)
-compares ONNX and onnx-light on metadata, Qwen3-like shape inference, ModelProto
-I/O, serialization and construction. It also tracks onnx-light annotations and
-optimization where ONNX has no native equivalent. Its weekly collector and
-timing history live in `_public_data` (`record_onnx_model_benchmark.yml` and
-`onnx-light/model_benchmark.json`). Qwen3 uses metadata-only large weights;
-synthetic graphs exercise real tensor I/O. See the page for the timing protocol.
+## Dashboards
 
-The `DOC:` workflows run every Monday at 06:00 UTC and can also be launched
-manually. `onnx-light`, `onnx-light-cpu`, and `data-cube` build only stable
-GitHub releases newer than the version in `docs/release-versions.json`. A
-`null` version means documentation has not yet been published; the workflow
-waits for the first stable release.
+The [homepage](https://xadupre.github.io/#dashboards-title) lists the dashboards.
+They read snapshots from [`xadupre/_public_data`](https://github.com/xadupre/_public_data).
+Snapshot dates shown on the pages are looked up through the GitHub commits API
+and may be unavailable when anonymous requests hit the rate limit.
 
-`yet-another-onnx-builder` (Yobx) builds the latest commit on its upstream
-default branch, even when there is no new GitHub release. It records the
-published commit in `docs/yobx-source-revision.txt` and skips rebuilding if the
-commit is unchanged.
+- **Benchmarks and coverage:** [onnx-light benchmarks](dashboard/onnx-light/benchmark.html),
+  [onnx-light-cpu examples](dashboard/onnx-light-cpu/cpu-benchmark.html), and
+  coverage reports for ONNX, onnx-light, onnx-light-cpu, and Yobx.
+- **Model manipulation:** the [ONNX vs. onnx-light benchmark](dashboard/onnx-light/model-benchmark.html)
+  compares metadata access, Qwen3-like shape inference, and model I/O,
+  serialization, and construction. It also measures onnx-light annotations and
+  optimization. The Qwen3-like model uses metadata-only large weights; synthetic
+  graphs exercise real tensor I/O. The dashboard links to the weekly collector,
+  raw measurements, and timing protocol.
+- **Project tracking:** [PyPI downloads](dashboard/pypi-downloads.html),
+  [GitHub release downloads](dashboard/github-release-downloads.html),
+  [VS Code extension downloads](dashboard/vscode-downloads.html),
+  [GitHub stars](dashboard/github-stars.html), and PR activity for ONNX, the ONNX
+  Runtime family, llama.cpp, Ollama, scikit-learn, SGLang, vLLM, and vllm.cpp.
 
-`onnx-light-cuda` and `onnx-light-kernel-images` build from their `main`
-branches.
+## Documentation publishing
 
-All documentation jobs use Python 3.14. Generation runs with read-only
-repository permissions. Only a separate publication job, on a fresh runner
-after a successful build, receives write permissions for repository contents
-and GitHub Pages. It downloads the generated HTML artifact without rebuilding
-or executing upstream project code.
+The [`DOC:` workflows](.github/workflows) run every Monday at 06:00 UTC and can
+also be launched manually from the default branch.
 
-Manual runs must target the default branch. The workflows request a GitHub
-Pages build after publishing and retry an outdated deployment on later runs;
-Pages must remain configured to deploy from the root of the default branch.
+| Projects | When documentation is built |
+| --- | --- |
+| [onnx-light](docs/onnx-light/index.html), [onnx-light-cpu](docs/onnx-light-cpu/index.html), [data-cube](docs/data-cube/index.html) | When a stable GitHub release is newer than the one recorded in [`docs/release-versions.json`](docs/release-versions.json). A `null` entry means no release has been published to the site yet. |
+| [yet-another-onnx-builder (Yobx)](docs/yet-another-onnx-builder/index.html) | When `docs/yobx-source-revision.txt` is missing or its SHA differs from the upstream default-branch commit, regardless of releases. |
+| [onnx-light-cuda](.github/workflows/doc_onnx_light_cuda.yml), [onnx-light-kernel-images](.github/workflows/doc_onnx_light_kernel_images.yml) | On every run, from the respective upstream `main` branches. |
+
+The shared build and publish actions use Python 3.14. The build job has
+read-only repository permissions and uploads the generated HTML. A separate
+job on a fresh runner has write access to repository contents and GitHub Pages;
+it publishes the artifact to `docs/<project>/` without executing upstream
+project code.
+
+GitHub Pages must deploy from the root of the default branch. The publication
+job requests a Pages build when the deployment is out of date, so later runs can
+retry it even when no new documentation was generated.
