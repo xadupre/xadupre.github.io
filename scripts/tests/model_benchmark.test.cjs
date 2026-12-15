@@ -77,33 +77,39 @@ test("malformed history and invalid timings fail explicitly", () => {
 });
 
 class Element {
-  constructor(value = "") {
+  constructor(tag = "", value = "") {
+    this.tagName = tag;
     this.value = value;
     this.children = [];
     this.textContent = "";
+    this.className = "";
     this.hidden = false;
     this.listeners = {};
+    this.attributes = {};
   }
   appendChild(child) { this.children.push(child); return child; }
   replaceChildren() { this.children = []; }
   addEventListener(event, callback) { this.listeners[event] = callback; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  findAll(predicate) {
+    return this.children.flatMap(child => [...(predicate(child) ? [child] : []), ...child.findAll(predicate)]);
+  }
 }
 
 async function browser(response) {
-  const ids = ["scenario", "operation", "machine", "metric", "message", "results",
-    "timing-chart", "speedup-chart", "speedup-note", "latest", "scenario-info"];
+  const ids = ["scenario", "machine", "metric", "message", "results", "operations", "scenario-info"];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   elements.metric.value = "median";
   const charts = [];
   class Chart {
     constructor(canvas, options) { this.canvas = canvas; this.options = options; charts.push(this); }
-    destroy() {}
+    destroy() { this.destroyed = true; }
     resetZoom() { this.reset = true; }
   }
   vm.runInNewContext(fs.readFileSync(source, "utf8"), {
     document: {
       getElementById: id => elements[id],
-      createElement: () => new Element(),
+      createElement: tag => new Element(tag),
     },
     fetch: async () => response,
     loadChartJs: async () => {},
@@ -114,23 +120,74 @@ async function browser(response) {
   return { elements, charts };
 }
 
-test("page renders real table values, changes filters and resets zoom", async () => {
+const section = (elements, operation) =>
+  elements.operations.children.find(child => child.id === `operation-${operation}`);
+const tableRows = node => node.findAll(child => child.className === "latest")[0].children;
+
+test("page renders every operation on one page, changes filters and resets zoom", async () => {
   const { elements, charts } = await browser({
     ok: true, json: async () => history([run("first", "2026-01-01")]),
   });
   assert.equal(elements.message.textContent, "");
   assert.equal(elements.results.hidden, false);
-  assert.equal(elements.latest.children.length, 2);
-  assert.equal(elements.latest.children[0].children[1].textContent, "20.000");
-  assert.equal(elements.latest.children[1].children[2].textContent, "4.00\u00d7");
-  assert.match(elements["scenario-info"].textContent, /393 nodes/);
-  elements["timing-chart"].listeners.dblclick();
+  assert.deepEqual(elements.operations.children.map(child => child.id),
+    ["operation-shape-inference", "operation-optimize"]);
+  assert.equal(charts.length, 4);
+  const shape = tableRows(section(elements, "shape-inference"));
+  assert.equal(shape.length, 2);
+  assert.equal(shape[0].children[2].textContent, "20.000");
+  assert.equal(shape[1].children[3].textContent, "4.00\u00d7");
+  const optimize = section(elements, "optimize");
+  assert.match(tableRows(optimize)[0].children[2].textContent, /Unsupported/);
+  assert.match(optimize.findAll(child => child.className === "hint speedup-note")[0].textContent,
+    /No native ONNX equivalent/);
+  assert.equal(charts[3].options.data.datasets.length, 0);
+  charts[0].canvas.listeners.dblclick();
   assert.equal(charts[0].reset, true);
-  elements.operation.value = "optimize";
-  elements.operation.listeners.change();
-  assert.match(elements.latest.children[0].children[1].textContent, /Unsupported/);
-  assert.match(elements["speedup-note"].textContent, /No native ONNX equivalent/);
-  assert.equal(charts.at(-1).options.data.datasets.length, 0);
+  elements.metric.value = "avg";
+  elements.metric.listeners.change();
+  assert.equal(charts.length, 8);
+  assert.ok(charts.slice(0, 4).every(chart => chart.destroyed));
+  assert.equal(tableRows(section(elements, "shape-inference"))[1].children[3].textContent, "5.00\u00d7");
+  elements.machine.value = "missing";
+  elements.machine.listeners.change();
+  assert.equal(elements.results.hidden, true);
+  assert.match(elements.message.textContent, /No measurements/);
+});
+
+test("construction measurements on different scenarios are visible by default without mixing their histories", async () => {
+  const first = run("first", "2026-01-01");
+  const second = run("second", "2026-01-02");
+  function addBuild(snapshot, scenario, lightMedian) {
+    snapshot.models[scenario] = snapshot.models.qwen3;
+    snapshot.results.push(...snapshot.results.slice(0, 2).map(row => ({
+      ...row, scenario, operation: "build-model",
+      median: row.backend === "onnx-light" ? lightMedian : row.median,
+    })));
+  }
+  addBuild(first, "chain-100", 0.003);
+  addBuild(first, "chain-500", 0.007);
+  addBuild(second, "chain-500", 0.008);
+  const { elements, charts } = await browser({
+    ok: true, json: async () => history([first, second]),
+  });
+  const build = section(elements, "build-model");
+  const [canvas] = build.findAll(child => child.tagName === "canvas");
+  const { datasets: timings } = charts.find(chart => chart.canvas === canvas).options.data;
+  assert.deepEqual(Array.from(timings, series => [series.label.split(" / ")[0], series.data.length]), [
+    ["chain-100", 1], ["chain-100", 1], ["chain-500", 2], ["chain-500", 2],
+  ]);
+  const measured = tableRows(build).map(row => row.children.slice(0, 4).map(cell => cell.textContent));
+  assert.deepEqual(measured.filter(row => row[1] === "onnx-light"), [
+    ["chain-100", "onnx-light", "3.0000", "6.67\u00d7"],
+    ["chain-500", "onnx-light", "8.0000", "2.50\u00d7"],
+  ]);
+
+  elements.scenario.value = "qwen3";
+  elements.scenario.listeners.change();
+  assert.equal(section(elements, "build-model"), undefined);
+  assert.ok(section(elements, "shape-inference"));
+  assert.match(elements["scenario-info"].textContent, /393 nodes/);
 });
 
 test("empty, malformed and unavailable data show an error instead of charts", async () => {
