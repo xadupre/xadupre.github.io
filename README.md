@@ -9,7 +9,7 @@ dashboards for benchmarks, coverage, downloads, stars, and pull requests.
 ## Dashboards
 
 The [homepage](https://xadupre.github.io/#dashboards-title) lists the dashboards.
-They read snapshots from [`xadupre/_public_data`](https://github.com/xadupre/_public_data).
+Most read snapshots from [`xadupre/_public_data`](https://github.com/xadupre/_public_data).
 Snapshot dates shown on the pages are looked up through the GitHub commits API
 and may be unavailable when anonymous requests hit the rate limit.
 
@@ -20,7 +20,10 @@ and may be unavailable when anonymous requests hit the rate limit.
   and [performance by weight size and version](dashboard/onnx-light/model-benchmark-scaling.html).
   They cover graph manipulation, serialization and I/O using real weights,
   inline or external, and one or four requested threads.
-- **Project tracking:** [PyPI downloads](dashboard/pypi-downloads.html),
+- **Project tracking:** [project releases](dashboard/project-releases.html) looks up
+  the latest stable release tag, its publication date, and the default-branch version
+  for each homepage project directly from GitHub.
+  Other dashboards cover [PyPI downloads](dashboard/pypi-downloads.html),
   [GitHub release downloads](dashboard/github-release-downloads.html),
   [VS Code extension downloads](dashboard/vscode-downloads.html),
   [GitHub stars](dashboard/github-stars.html), and PR activity for ONNX, the ONNX

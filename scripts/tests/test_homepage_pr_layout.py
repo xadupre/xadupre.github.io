@@ -227,6 +227,22 @@ class TestHomepagePrLayout(unittest.TestCase):
         )
         self.assertEqual({href for href, _ in pr_group["links"]}, pr_pages)
 
+    def test_project_releases_covers_homepage_libraries_and_extensions(self):
+        homepage = RepositoryLinksParser()
+        homepage.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+        projects = [
+            link for _, links in homepage.navs[:2]
+            for link in links if link[0].startswith("https://github.com/")
+        ]
+        overview = next(group for group in homepage.dashboard_groups if group["title"] == "Overview")
+        page = "dashboard/project-releases.html"
+        self.assertIn(page, [href for href, _ in overview["links"]])
+        dashboard = RepositoryLinksParser()
+        dashboard.feed((ROOT / page).read_text(encoding="utf-8"))
+        self.assertEqual(dashboard.links, [("../index.html", "\u2190 back to home"), *projects])
+        self.assertEqual(dashboard.scripts, ["../assets/project-releases.js"])
+        self.assertTrue((ROOT / "assets/project-releases.js").is_file())
+
     def test_dashboard_links_have_accessible_icons(self):
         parser = RepositoryLinksParser()
         parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
