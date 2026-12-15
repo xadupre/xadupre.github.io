@@ -34,15 +34,14 @@ class TestModelBenchmarkDashboard(unittest.TestCase):
         self.assertTrue(
             {
                 "scenario",
-                "operation",
                 "machine",
                 "metric",
-                "latest",
-                "timing-chart",
-                "speedup-chart",
+                "operations",
             }
             <= parser.ids
         )
+        self.assertNotIn("operation", parser.ids)
+        self.assertRegex(page, r'<select id="scenario">\s*<option value="">')
         self.assertEqual(
             parser.scripts,
             [
