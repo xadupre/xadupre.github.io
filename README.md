@@ -16,12 +16,10 @@ and may be unavailable when anonymous requests hit the rate limit.
 - **Benchmarks and coverage:** [onnx-light benchmarks](dashboard/onnx-light/benchmark.html),
   [onnx-light-cpu examples](dashboard/onnx-light-cpu/cpu-benchmark.html), and
   coverage reports for ONNX, onnx-light, onnx-light-cpu, and Yobx.
-- **Model manipulation:** the [ONNX vs. onnx-light benchmark](dashboard/onnx-light/model-benchmark.html)
-  compares metadata access, Qwen3-like shape inference, and model I/O,
-  serialization, and construction. It also measures onnx-light annotations and
-  optimization. The Qwen3-like model uses metadata-only large weights; synthetic
-  graphs exercise real tensor I/O. The dashboard links to the weekly collector,
-  raw measurements, and timing protocol.
+- **Native C++ model benchmarks:** [history](dashboard/onnx-light/model-benchmark.html)
+  and [performance by weight size and version](dashboard/onnx-light/model-benchmark-scaling.html).
+  They cover graph manipulation, serialization and I/O using real weights,
+  inline or external, and one or four requested threads.
 - **Project tracking:** [PyPI downloads](dashboard/pypi-downloads.html),
   [GitHub release downloads](dashboard/github-release-downloads.html),
   [VS Code extension downloads](dashboard/vscode-downloads.html),

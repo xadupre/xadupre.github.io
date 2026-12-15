@@ -2,33 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>onnx-light vs ONNX: model manipulation benchmarks</title>
+<title>onnx-light vs ONNX: native C++ model benchmark history</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/svg+xml" href="../../logo.svg" />
-<style>
-body { margin:0; padding:1.5em; background:#0d1117; color:#c9d1d9; font-family:sans-serif; }
-a { color:#58a6ff; }
-header, .controls, #message, footer { text-align:center; }
-h1 { font-size:1.5em; }
-h2 { font-size:1.2em; margin-top:2em; }
-h3 { font-size:1em; margin-top:0; }
-main { max-width:1600px; margin:auto; }
-.controls { display:flex; flex-wrap:wrap; gap:1em; justify-content:center; margin:1.5em 0; }
-select { max-width:100%; margin-left:.4em; padding:.4em; background:#161b22; color:#c9d1d9; border:1px solid #30363d; }
-.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1em; }
-.panel { background:#161b22; padding:1em; border-radius:12px; }
-.chart { position:relative; height:32vh; min-height:260px; }
-.operation { border-top:1px solid #30363d; }
-.operation .table-wrap { margin-top:1em; }
-.table-wrap { overflow:auto; }
-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
-th, td { padding:.6em; border-bottom:1px solid #30363d; text-align:left; white-space:nowrap; }
-.hint, footer { color:#8b949e; font-size:.85em; }
-#message { color:#d29922; padding:1em; }
-details { margin:1.5em 0; line-height:1.5; }
-[hidden] { display:none !important; }
-@media (max-width:900px) { .pair { grid-template-columns:1fr; } }
-</style>
+<link rel="stylesheet" href="../../assets/model-benchmark.css" />
 <script src="../../assets/chart-loader.js"></script>
 <script defer src="../../assets/model-benchmark.js"></script>
 </head>
@@ -36,14 +13,15 @@ details { margin:1.5em 0; line-height:1.5; }
 <main>
 <header>
   <a href="../../index.html">&larr; back to home</a>
-  <h1>onnx-light vs ONNX &mdash; model manipulation</h1>
-  <p>Metadata, shape inference, ModelProto I/O, serialization, construction and optimization.</p>
+  <h1>onnx-light vs ONNX &mdash; native C++ benchmark history</h1>
+  <p>Model I/O, serialization and graph manipulation, measured without Python bindings.</p>
   <a href="https://github.com/xadupre/_public_data/actions/workflows/record_onnx_model_benchmark.yml">Weekly collector</a>
-  &middot; <a href="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark.json">Raw measurements</a>
-  &middot; <a href="onnx-time.html">Large-model load/save benchmarks</a>
+  &middot; <a href="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark_cpp.json">Raw C++ measurements</a>
+  &middot; <a href="model-benchmark-scaling.html">Performance by weight size and version</a>
+  &middot; <a href="onnx-time.html">Python API timing history</a>
 </header>
 <div class="controls">
-  <label>Scenario <select id="scenario"><option value="">All scenarios</option></select></label>
+  <label>Tensor weights <select id="scenario"><option value="">All sizes</option></select></label>
   <label>Machine <select id="machine"><option value="">All machines</option></select></label>
   <label>Metric <select id="metric">
     <option value="median">Median</option>
@@ -55,32 +33,26 @@ details { margin:1.5em 0; line-height:1.5; }
 <p id="message" role="status" aria-live="polite">Loading measurements&hellip;</p>
 <div id="results" hidden>
   <p id="scenario-info" class="hint"></p>
-  <p class="hint">Solid: onnx-light; dotted: ONNX. Speedups compare the same operation, input and run only.
+  <p class="hint">Solid: onnx-light; dotted: ONNX. Speedups compare the same input, file layout,
+    thread count and run. The four-thread mode is measured for onnx-light only.
     Drag to pan, scroll/pinch to zoom; double-click to reset.</p>
-  <p class="hint">Model construction (GraphBuilder vs onnx.helper) is measured on the synthetic chains, not Qwen3.</p>
   <div id="operations"></div>
 </div>
 <details>
   <summary>Measurement protocol and limits</summary>
-  <p>The four-layer Qwen3-like backend fixture keeps large weights as metadata-only shape/type descriptors:
-    no pretrained weights are downloaded or materialized. It measures graph/protobuf work, not
-    loading a complete pretrained Qwen3. The synthetic Add/Cast/Identity/Relu chains use real inline
-    tensor data (1 MiB by default) at 100, 500 and 2000 nodes.</p>
-  <p>Both libraries receive the same serialized input. Fresh input preparation, conversions and
-    validation are outside the timer. Serialization and parsing operate in memory; file reads
-    use the warmed OS cache, and file writes do not call fsync. Model construction includes
-    finalization: onnx-light GraphBuilder versus ONNX's onnx.helper.</p>
-  <p>Metadata read/write traverses/edits protobuf fields. Graph annotations compute and write
-    value/node tags, inplace/release-after information and peak-memory estimates; their shape
-    context is prepared beforehand. Shape inference starts without intermediate or computed-output shapes;
-    ONNX uses strict mode with data propagation. Optimization uses onnx-light's standard patterns
-    on a prepared GraphBuilder, including model export. ONNX has no native graph-annotation or
-    optimization API: these entries are explicitly unsupported, not zero-time results.</p>
-  <p>Raw samples, repeat/warmup counts, library versions, input hashes, model sizes and runner
-    descriptions are in the data file. Times from different machines or input revisions should
-    not be interpreted as regressions without checking these details.</p>
+  <p>The native executables use the same synthetic dense MatMul graph with 4, 16, 64, 256 or
+    640 MiB of materialized tensor weights. The graph structure is fixed. One file stores weights
+    inline; two files store the graph and its external weights separately.</p>
+  <p>Reads use a warm OS cache and materialize the weights. Writes create fresh files and
+    include <code>fsync</code> on each. ONNX uses Protobuf C++ and a sequential benchmark
+    adapter for its external weights; onnx-light uses the C++ SDK at one or four requested threads.
+    In-memory operations do not have a file-mode matrix.</p>
+  <p>Native graph tests time metadata access, shape inference, native GraphBuilder vs ONNX
+    ModelProto construction, annotations (including shape computation) and optimization.
+    ONNX has no corresponding native annotation or optimization API. Unsupported cases have
+    no timing or speedup. Input preparation and validation are outside the timers.</p>
 </details>
-<footer class="data-updated" data-source="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark.json"></footer>
+<footer class="data-updated" data-source="https://raw.githubusercontent.com/xadupre/_public_data/main/onnx-light/model_benchmark_cpp.json"></footer>
 </main>
 <script src="../../assets/last-updated.js"></script>
 </body>
