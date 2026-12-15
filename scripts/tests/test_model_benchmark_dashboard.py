@@ -53,9 +53,21 @@ class TestModelBenchmarkDashboard(unittest.TestCase):
         for reference in parser.scripts + parser.links:
             if not reference.startswith("https:"):
                 self.assertTrue((path.parent / reference).is_file(), reference)
-        self.assertIn("metadata-only", page)
-        self.assertIn("onnx.helper", page)
+        self.assertIn("materialized tensor weights", page)
+        self.assertIn("without Python bindings", page)
         self.assertIn("model-benchmark.html", (ROOT / "index.html").read_text())
+
+    def test_scaling_page_reuses_native_data_and_selects_release(self):
+        path = ROOT / "dashboard/onnx-light/model-benchmark-scaling.html"
+        page = path.read_text(encoding="utf-8")
+        parser = PageParser()
+        parser.feed(page)
+        self.assertIn("version", parser.ids)
+        self.assertNotIn("scenario", parser.ids)
+        self.assertIn("../../assets/model-benchmark.js", parser.scripts)
+        self.assertIn("model_benchmark_cpp.json", page)
+        self.assertIn("model-benchmark.html", parser.links)
+        self.assertIn(path.name, (ROOT / "index.html").read_text())
 
     def test_browser_behavior(self):
         result = subprocess.run(
