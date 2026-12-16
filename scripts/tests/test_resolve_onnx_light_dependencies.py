@@ -310,6 +310,24 @@ class TestOfflineResolution(unittest.TestCase):
         env.update(line.split("=", 1) for line in self.environment.read_text().splitlines())
         return env
 
+    def test_public_discovery_leaves_private_wheels_to_configured_sources(self):
+        wheel(self.assets, "onnx-light", "2.0", ["onnx-light-ort==1.0"])
+        private_wheel = wheel(self.assets, "onnx-light-ort", "1.0")
+        self.project_file(["onnx-light==2.0"])
+        os.environ["PIP_FIND_LINKS"] = str(self.assets)
+        requests = []
+
+        def pages(url):
+            self.assertNotIn("/onnx-light-ort/", url)
+            requests.append(url)
+            return []
+
+        resolver.prepare([str(self.project)], self.house, read_page=pages)
+
+        self.assertTrue(any("/onnx-light/releases" in url for url in requests))
+        self.assertIn("onnx-light-ort==1.0", (self.house / "constraints.txt").read_text())
+        self.assertTrue((self.house / private_wheel.name).is_file())
+
     def test_range_selects_matching_release_and_transitive_package(self):
         wheel(self.assets, "onnx-light", "1.0")
         wheel(self.assets, "onnx-light", "2.0", ["onnx-light-cpu>=1,<2"])
