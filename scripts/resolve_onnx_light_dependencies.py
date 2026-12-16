@@ -25,13 +25,13 @@ from packaging.requirements import Requirement
 from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 
-PACKAGES = (
+PUBLIC_RELEASE_PACKAGES = (
     "onnx-light",
     "onnx-light-cpu",
-    "onnx-light-ort",
     "onnx-light-kernel-images",
     "onnx-light-viewer",
 )
+PACKAGES = (*PUBLIC_RELEASE_PACKAGES, "onnx-light-ort")
 
 
 def applicable(requirement: Requirement, extras: set[str]) -> bool:
@@ -364,16 +364,26 @@ def pip(
     subprocess.run(command, env=env, check=True)
 
 
-def prepare(targets: list[str], wheelhouse: Path, links: list[str] | None = None) -> None:
+def prepare(
+    targets: list[str],
+    wheelhouse: Path,
+    links: list[str] | None = None,
+    *,
+    read_page=github_release_page,
+) -> None:
     """Let pip resolve complete project graphs, then lock ecosystem selections."""
     wheelhouse = wheelhouse.resolve()
     wheelhouse.mkdir(parents=True, exist_ok=True)
     projects = [project_requirements(target) for target in targets]
     declarations = [item for _, _, reqs in projects for item in reqs]
-    # Include all ecosystem repositories: a non-ecosystem dependency (e.g.
-    # modelbuilder) can itself depend on one of these release-only packages.
+    # Include public release repositories for transitive dependencies.
+    # Private wheels must come from configured pip sources or --links-file.
     if links is None:
-        links = [link for package in PACKAGES for link in release_wheels(package)]
+        links = [
+            link
+            for package in PUBLIC_RELEASE_PACKAGES
+            for link in release_wheels(package, read_page=read_page)
+        ]
     index = wheelhouse / "releases.html"
     index.write_text(
         "\n".join(f'<a href="{html.escape(link, quote=True)}">wheel</a>' for link in links),
