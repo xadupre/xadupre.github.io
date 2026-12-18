@@ -125,7 +125,7 @@ class TestRequirements(unittest.TestCase):
                 '[project.optional-dependencies]\n'
                 'docs=["fixture[native]", "onnx-light-viewer==2"]\n'
                 'native=["onnx-light-cpu==1; python_version >= \'3\'"]\n'
-                'unused=["onnx-light-ort==99"]\n'
+                'unused=["onnx-light-viewer==99"]\n'
                 '[build-system]\nrequires=["onnx-light==2"]\n',
                 encoding="utf-8",
             )
@@ -133,7 +133,7 @@ class TestRequirements(unittest.TestCase):
             self.assertEqual(extras, {"docs", "native"})
             self.assertEqual(len(requirements), 4)
             self.assertTrue(any("build-system.requires" in source for source, _ in requirements))
-            self.assertFalse(any("ort" in text for _, text in requirements))
+            self.assertNotIn("onnx-light-viewer==99", [text for _, text in requirements])
 
     def test_unknown_selected_extra_preserves_pips_warn_and_ignore_behavior(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -310,23 +310,24 @@ class TestOfflineResolution(unittest.TestCase):
         env.update(line.split("=", 1) for line in self.environment.read_text().splitlines())
         return env
 
-    def test_public_discovery_leaves_private_wheels_to_configured_sources(self):
-        wheel(self.assets, "onnx-light", "2.0", ["onnx-light-ort==1.0"])
-        private_wheel = wheel(self.assets, "onnx-light-ort", "1.0")
+    def test_public_discovery_preserves_configured_sources_for_other_packages(self):
+        wheel(self.assets, "onnx-light", "2.0", ["fixture-extra==1.0"])
+        extra_wheel = wheel(self.assets, "fixture-extra", "1.0")
         self.project_file(["onnx-light==2.0"])
         os.environ["PIP_FIND_LINKS"] = str(self.assets)
         requests = []
 
         def pages(url):
-            self.assertNotIn("/onnx-light-ort/", url)
+            self.assertNotIn("/fixture-extra/", url)
             requests.append(url)
             return []
 
         resolver.prepare([str(self.project)], self.house, read_page=pages)
 
         self.assertTrue(any("/onnx-light/releases" in url for url in requests))
-        self.assertIn("onnx-light-ort==1.0", (self.house / "constraints.txt").read_text())
-        self.assertTrue((self.house / private_wheel.name).is_file())
+        self.assertIn(str(self.assets), self.exported_env()["PIP_FIND_LINKS"].split())
+        self.assertNotIn("fixture-extra", (self.house / "constraints.txt").read_text())
+        self.assertFalse((self.house / extra_wheel.name).exists())
 
     def test_range_selects_matching_release_and_transitive_package(self):
         wheel(self.assets, "onnx-light", "1.0")

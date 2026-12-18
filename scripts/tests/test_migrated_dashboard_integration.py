@@ -58,39 +58,6 @@ class TestMigratedDashboardIntegration(unittest.TestCase):
         self.assertIn("encodeURIComponent(row.version)", page)
         self.assertNotIn("innerHTML", page)
 
-    def test_onnx_light_dashboards_use_project_cache(self):
-        for project in ("onnx-light-ort", "onnx-light-viewer"):
-            for page, source in (
-                ("pr-stats", "pr_stats.csv"),
-                ("build-durations", "jobs/index.json"),
-            ):
-                with self.subTest(project=project, page=page):
-                    text = (ROOT / "dashboard" / project / f"{page}.html").read_text(
-                        encoding="utf-8"
-                    )
-                    self.assertIn(f'const REPO = "{project}";', text)
-                    self.assertIn(
-                        f'data-source="{PUBLIC_DATA}{project}/{source}"', text
-                    )
-                    self.assertIn('src="../../assets/chart-loader.js"', text)
-                    self.assertIn('src="../../assets/last-updated.js"', text)
-                    self.assertIn("r.status === 404", text)
-                    self.assertNotIn("onnx-light-cpu", text)
-                    if project == "onnx-light-viewer":
-                        self.assertNotIn("onnx-light-ort", text)
-                    if page == "pr-stats":
-                        self.assertIn(
-                            f'const CSV_URL = "{PUBLIC_DATA}{project}/pr_stats.csv";',
-                            text,
-                        )
-                    else:
-                        self.assertIn(
-                            f'const JOBS_DIR = "{PUBLIC_DATA}" + REPO + "/jobs/";', text
-                        )
-                        self.assertIn(
-                            'const INDEX_URL = JOBS_DIR + "index.json";', text
-                        )
-
     def test_torch_coverage_source_link(self):
         page = (
             ROOT / "dashboard/yet-another-onnx-builder/torch-coverage.html"

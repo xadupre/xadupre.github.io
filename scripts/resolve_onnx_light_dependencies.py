@@ -31,7 +31,6 @@ PUBLIC_RELEASE_PACKAGES = (
     "onnx-light-kernel-images",
     "onnx-light-viewer",
 )
-PACKAGES = (*PUBLIC_RELEASE_PACKAGES, "onnx-light-ort")
 
 
 def applicable(requirement: Requirement, extras: set[str]) -> bool:
@@ -84,7 +83,7 @@ def project_requirements(target: str) -> tuple[Path, set[str], list[tuple[str, s
             req = Requirement(text)
             name = canonicalize_name(req.name)
             if (
-                name in PACKAGES
+                name in PUBLIC_RELEASE_PACKAGES
                 and (
                     name != canonicalize_name(project["name"])
                     or group == "build-system.requires"
@@ -237,7 +236,7 @@ def selected_build_requirements(
     def include(text: str, extras: set[str], label: str) -> None:
         req = Requirement(text)
         if (
-            canonicalize_name(req.name) in PACKAGES
+            canonicalize_name(req.name) in PUBLIC_RELEASE_PACKAGES
             and applicable(req, extras)
             and constraint(text) not in known
         ):
@@ -515,9 +514,9 @@ def prepare(
         name = canonicalize_name(metadata["name"])
         for text in metadata.get("requires_dist", []):
             req = Requirement(text)
-            if canonicalize_name(req.name) in PACKAGES:
+            if canonicalize_name(req.name) in PUBLIC_RELEASE_PACKAGES:
                 print(f"{metadata['name']} {metadata['version']} Requires-Dist: {text}")
-        if name not in PACKAGES:
+        if name not in PUBLIC_RELEASE_PACKAGES:
             continue
         version = metadata["version"]
         print(f"Selected {name}=={version} from {item['download_info']['url']}", flush=True)
