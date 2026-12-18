@@ -4,17 +4,22 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
+    inputs:
+      source-branch:
+        description: "Optional onnx-light-cuda branch to preview without publishing."
+        type: string
+        required: false
 
 permissions: {}
 
 concurrency:
-  group: documentation-releases
+  group: ${{ (inputs.source-branch || github.ref != format('refs/heads/{0}', github.event.repository.default_branch)) && 'cuda-documentation-preview' || 'documentation-releases' }}
   queue: max
 
 jobs:
   documentation:
     name: "DOC: onnx-light-cuda"
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.event_name == 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
@@ -27,17 +32,17 @@ jobs:
       - name: Checkout site
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Build documentation
         id: build
         uses: ./.github/actions/build-release-docs
         with:
           project: onnx-light-cuda
-          source-ref: main
+          source-ref: ${{ inputs.source-branch || 'main' }}
 
   publish:
     name: Publish documentation
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.source-branch
     needs: documentation
     runs-on: ubuntu-latest
     timeout-minutes: 15
