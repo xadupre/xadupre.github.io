@@ -1,3 +1,4 @@
+import re
 import unittest
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
@@ -139,19 +140,29 @@ class TestHomepagePrLayout(unittest.TestCase):
                         self.assertTrue((ROOT / href / "index.html").is_file())
         self.assertEqual(parser.scripts, [])
 
-    def test_onnx_light_description_uses_help_tooltip(self):
+    def test_each_homepage_project_has_a_help_tooltip(self):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
-        description = (
-            "An alternative implementation of the ONNX standard with no Protobuf dependency."
-        )
-        self.assertRegex(
+        parser = RepositoryLinksParser()
+        parser.feed(page)
+        projects = [
+            (href, href.split("/")[1])
+            for href, _ in parser.navs[0][1]
+            if href.startswith("docs/")
+        ] + parser.navs[1][1]
+        tooltips = re.findall(
+            r'<div class="project-with-help">\s*<a\b[^>]* href="([^"]+)"[^>]*>.*?</a>\s*'
+            r'<span class="project-help" tabindex="0" role="img" aria-label="About ([^"]+)" '
+            r'aria-describedby="(?P<description_id>[\w-]+)">\?</span>\s*'
+            r'<span class="project-tooltip" role="tooltip" id="(?P=description_id)">'
+            r"([^<>]+)</span>\s*</div>",
             page,
-            r'<span class="project-help" tabindex="0" role="img" aria-label="About onnx-light" '
-            r'aria-describedby="([\w-]+)">\?</span>\s*'
-            r'<span class="project-tooltip" role="tooltip" id="\1">\s*'
-            r'An alternative implementation of the ONNX standard with no Protobuf dependency\.\s*</span>',
+            re.DOTALL,
         )
-        self.assertEqual(page.count(description), 1)
+        self.assertEqual([(href, project) for href, project, _, _ in tooltips], projects)
+        self.assertEqual(len({tooltip_id for _, _, tooltip_id, _ in tooltips}), len(projects))
+        for _, project, _, description in tooltips:
+            with self.subTest(project=project):
+                self.assertTrue(description.strip())
 
     def test_vscode_extensions_banner_follows_projects(self):
         parser = RepositoryLinksParser()
