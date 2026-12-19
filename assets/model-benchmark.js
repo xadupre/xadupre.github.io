@@ -56,14 +56,23 @@
       (!filters.version || row.run.versions["onnx-light"] === filters.version));
   }
 
-  function speedupFor(rows, row, metric) {
+  function baselineSpeedup(rows, row, metric, backend, threads) {
     if (row.status !== "ok") return null;
     const baseline = rows.find(candidate =>
       candidate.run === row.run && candidate.scenario === row.scenario &&
-      candidate.operation === row.operation && candidate.backend === "onnx" &&
-      candidate.files === row.files && candidate.threads === row.threads &&
+      candidate.operation === row.operation && candidate.backend === backend &&
+      candidate.files === row.files && candidate.threads === threads &&
       candidate.status === "ok");
     return baseline ? baseline[metric] / row[metric] : null;
+  }
+
+  function speedupFor(rows, row, metric) {
+    return baselineSpeedup(rows, row, metric, "onnx", row.threads);
+  }
+
+  function threadSpeedupFor(rows, row, metric) {
+    if (row.backend !== "onnx-light" || row.threads !== 4) return null;
+    return baselineSpeedup(rows, row, metric, "onnx-light", 1);
   }
 
   function modeLabel(row) {
@@ -81,7 +90,7 @@
     const groups = new Map();
     for (const row of rows) {
       if (row.status !== "ok" || (speedup && row.backend === "onnx")) continue;
-      const value = speedup ? speedupFor(rows, row, metric) : row[metric] * 1000;
+      const value = speedup ? speedup(rows, row, metric) : row[metric] * 1000;
       if (value === null) continue;
       const { weight_mib: size } = row.run.models[row.scenario];
       const mode = modeLabel(row);
@@ -177,18 +186,21 @@
       const table = wrap.appendChild(create("table"));
       table.appendChild(create("caption", "hint", bySize ? "Selected run" : "Latest measurements per size and machine"));
       const head = table.appendChild(create("thead")).appendChild(create("tr"));
-      for (const name of ["Weights", "Library", "Time (ms)", "Speedup", "Mode", "Samples", "Version", "Date (UTC)", "Machine"]) {
+      for (const name of ["Weights", "Library", "Time (ms)", "Speedup over ONNX", "Thread speedup (1 vs 4)",
+        "Mode", "Samples", "Version", "Date (UTC)", "Machine"]) {
         head.appendChild(create("th", "", name));
       }
       const body = table.appendChild(create("tbody", "latest"));
       for (const row of latestRows(selected)) {
         const tr = create("tr");
         const speedup = speedupFor(selected, row, metric);
+        const threadSpeedup = threadSpeedupFor(selected, row, metric);
         const values = [
           `${row.run.models[row.scenario].weight_mib} MiB`,
           row.backend,
           row.status === "ok" ? (row[metric] * 1000).toPrecision(5) : `Unsupported: ${row.reason}`,
           speedup === null ? "\u2014" : `${speedup.toFixed(2)}\u00d7`,
+          threadSpeedup === null ? "\u2014" : `${threadSpeedup.toFixed(2)}\u00d7`,
           modeLabel(row),
           row.samples ? row.samples.length : "\u2014",
           row.run.versions[row.backend],
@@ -221,16 +233,22 @@
         const operationRows = selected.filter(row => row.operation === operation);
         if (!operationRows.length) continue;
         const options = { bySize, showScenario: !scenario };
-        const speedups = datasets(operationRows, metric, true, options);
+        const speedups = datasets(operationRows, metric, speedupFor, options);
+        const threadSpeedups = datasets(operationRows, metric, threadSpeedupFor, options);
         const section = operations.appendChild(create("section", "operation"));
         section.id = `operation-${operation}`;
         section.appendChild(create("h2", "", label));
-        const pair = section.appendChild(create("div", "pair"));
+        const pair = section.appendChild(create("div", threadSpeedups.length ? "pair with-thread-speedup" : "pair"));
         chartPanel(pair, bySize ? "Time by weight size (lower is better)" : "Timing history (lower is better)",
-          `${label} timing`, datasets(operationRows, metric, false, options), "milliseconds");
+          `${label} timing`, datasets(operationRows, metric, null, options), "milliseconds");
         chartPanel(pair, "Speedup over ONNX (higher is better)", `${label} same-run speedup over ONNX`,
           speedups, "ONNX time / onnx-light time",
           speedups.length ? "" : "No native ONNX equivalent or no same-run baseline.");
+        if (threadSpeedups.length) {
+          chartPanel(pair, "onnx-light thread speedup (higher is better)",
+            `${label} onnx-light speedup from one to four threads`,
+            threadSpeedups, "1-thread time / 4-thread time");
+        }
         section.appendChild(latestTable(operationRows, metric));
       }
       if (scenario || bySize) {
@@ -286,7 +304,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { flatten, selectRows, speedupFor, datasets, latestRows };
+    module.exports = { flatten, selectRows, speedupFor, threadSpeedupFor, datasets, latestRows };
   }
   if (typeof document !== "undefined") init();
 })();

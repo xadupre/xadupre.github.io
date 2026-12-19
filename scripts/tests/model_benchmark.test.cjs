@@ -4,7 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 const source = path.join(__dirname, "../../assets/model-benchmark.js");
-const { flatten, selectRows, speedupFor, datasets, latestRows } = require(source);
+const { flatten, selectRows, speedupFor, threadSpeedupFor, datasets, latestRows } = require(source);
 
 function run(id, date, machine = "CPU A", hash = "abc12345") {
   return {
@@ -47,8 +47,8 @@ test("unsupported cases are visible in tables but never zero timings or speedups
   const rows = selectRows(flatten(history([run("first", "2026-01-01")])), { ...filters, operation: "optimize" });
   assert.equal(rows.length, 2);
   assert.equal(latestRows(rows).length, 2);
-  assert.equal(datasets(rows, "median", false).length, 1);
-  assert.equal(datasets(rows, "median", true).length, 0);
+  assert.equal(datasets(rows, "median", null).length, 1);
+  assert.equal(datasets(rows, "median", speedupFor).length, 0);
   assert.equal(speedupFor(rows, rows[0], "median"), null);
 });
 
@@ -67,6 +67,22 @@ test("speedups never borrow a baseline from a different thread count or file lay
   assert.equal(speedupFor(rows, rows[3], "median"), 4);
 });
 
+test("thread speedup requires a successful matching onnx-light one-thread baseline", () => {
+  const [base] = flatten(history([run("first", "2026-01-01")])).filter(row => row.backend === "onnx-light");
+  const single = { ...base, operation: "read-model", files: 1, median: 0.02, avg: 0.03 };
+  const parallel = { ...single, threads: 4, median: 0.005, avg: 0.01 };
+  assert.equal(threadSpeedupFor([single, parallel], parallel, "median"), 4);
+  assert.equal(threadSpeedupFor([single, parallel], parallel, "avg"), 3);
+  for (const mismatch of [
+    { run: { ...single.run } }, { files: 2 }, { scenario: "large" }, { operation: "write-model" },
+    { backend: "onnx" }, { status: "unsupported" },
+  ]) {
+    assert.equal(threadSpeedupFor([{ ...single, ...mismatch }, parallel], parallel, "median"), null);
+  }
+  assert.equal(threadSpeedupFor([single, parallel], single, "median"), null);
+  assert.equal(threadSpeedupFor([single], { ...parallel, status: "unsupported" }, "median"), null);
+});
+
 test("history is sorted, converted to milliseconds and split by machine/input revision", () => {
   const rows = selectRows(flatten(history([
     run("late", "2026-01-04"),
@@ -74,7 +90,7 @@ test("history is sorted, converted to milliseconds and split by machine/input re
     run("early", "2026-01-01"),
     run("changed-model", "2026-01-03", "CPU A", "def67890"),
   ])), filters);
-  const series = datasets(rows, "median", false);
+  const series = datasets(rows, "median", null);
   assert.equal(series.length, 6);
   assert.equal(series[0].data[0].y, 20);
   assert.equal(series[0].data[1].runId, "late");
@@ -234,6 +250,39 @@ test("scaling uses one complete run per selected release and sorts by real weigh
   elements.version.listeners.change();
   const current = charts.find(chart => !chart.destroyed);
   assert.deepEqual(Array.from(current.options.data.datasets[0].data, p => [p.x, p.runId]), [[4, "old"]]);
+});
+
+test("both pages chart thread speedups and show them beside the four-thread timings", async () => {
+  const old = run("old", "2026-01-01");
+  const latest = run("latest", "2026-01-02");
+  const mode = { ...latest.results[1], operation: "read-model", files: 1 };
+  old.results.push({ ...mode, median: 0.1 });
+  latest.results.push(
+    { ...mode, median: 0.02, avg: 0.03 },
+    { ...mode, threads: 4, median: 0.005, avg: 0.01 },
+    { ...mode, files: 2, median: 0.01 },
+    { ...mode, files: 2, threads: 4, median: 0.02 },
+  );
+  for (const bySize of [false, true]) {
+    const { elements, charts } = await browser({
+      ok: true, json: async () => history([latest, old]),
+    }, bySize);
+    const read = section(elements, "read-model");
+    const threadChart = charts.find(chart =>
+      chart.canvas.attributes["aria-label"] === "Read ModelProto from file onnx-light speedup from one to four threads");
+    assert.match(threadChart.options.options.scales.y.title.text, /1-thread time \/ 4-thread time/);
+    const series = threadChart.options.data.datasets;
+    assert.deepEqual(Array.from(series, s => s.label.match(/\d files?/)[0]), ["1 file", "2 files"]);
+    assert.deepEqual(Array.from(series, s => Array.from(s.data, p => [p.x, p.y, p.runId])), [
+      [[bySize ? 4 : Date.parse(latest.date), 4, "latest"]],
+      [[bySize ? 4 : Date.parse(latest.date), 0.5, "latest"]],
+    ]);
+    assert.deepEqual(tableRows(read).map(row => row.children[4].textContent),
+      ["\u2014", "4.00\u00d7", "\u2014", "0.50\u00d7"]);
+    elements.metric.value = "avg";
+    elements.metric.listeners.change();
+    assert.equal(tableRows(section(elements, "read-model"))[1].children[4].textContent, "3.00\u00d7");
+  }
 });
 
 test("empty, malformed and unavailable data show an error instead of charts", async () => {
