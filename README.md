@@ -21,8 +21,8 @@ and may be unavailable when anonymous requests hit the rate limit.
   They cover graph manipulation, serialization and I/O using real weights,
   inline or external, and one or four requested threads.
 - **Project tracking:** [project releases](dashboard/project-releases.html) looks up
-  the latest stable release tag, its publication date, and the default-branch version
-  for each homepage project directly from GitHub.
+  the latest stable release tag, its publication date, and the declared default-branch
+  version (when available) for homepage projects and external libraries directly from GitHub.
   Other dashboards cover [PyPI downloads](dashboard/pypi-downloads.html),
   [GitHub release downloads](dashboard/github-release-downloads.html),
   [VS Code extension downloads](dashboard/vscode-downloads.html),

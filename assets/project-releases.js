@@ -1,15 +1,34 @@
 "use strict";
 
 function branchVersion(file, source) {
+  const name = file.split("/").pop();
   let version;
-  if (file === "package.json") {
+  if (name === "package.json") {
     version = JSON.parse(source)?.version;
-  } else if (file === "pyproject.toml") {
-    const project = source.split(/^[ \t]*\[/m)
-      .find(section => /^project\][ \t]*(?:#.*)?\r?\n/.test(section));
+  } else if (name === "pyproject.toml") {
+    const sections = source.split(/^[ \t]*\[/m).slice(1);
+    const project = sections.find(section => /^project\][ \t]*(?:#.*)?\r?\n/.test(section)) ??
+      sections.find(section => /^tool\.poetry\][ \t]*(?:#.*)?\r?\n/.test(section));
     version = project?.match(/^[ \t]*version[ \t]*=[ \t]*(["'])([^"'\r\n]+)\1/m)?.[2];
   } else if (file === "onnx_proto/cmake/onnx_light_version.h") {
     version = source.match(/^#define[ \t]+ONNX_LIGHT_VERSION[ \t]+"([^"\r\n]+)"/m)?.[1];
+  } else if (/^(?:version\.txt|VERSION_NUMBER|VERSION_INFO)$/i.test(name)) {
+    version = source.trim().match(/^\d+(?:\.\d+)+[0-9a-z.+-]*$/i)?.[0];
+  } else if (name === "CMakeLists.txt") {
+    version = source.match(/^[ \t]*project\([^)]*?\sVERSION\s+(\d+(?:\.\d+)+)(?=\s|\))/mi)?.[1];
+    if (!version) {
+      const parts = ["MAJOR", "MINOR", "PATCH"].map(part =>
+        source.match(new RegExp(`^[ \\t]*set\\(LLAMA_VERSION_${part}[ \\t]+(\\d+)[ \\t]*\\)`, "m"))?.[1]);
+      if (parts.every(part => part !== undefined)) version = parts.join(".");
+    }
+  } else if (name === "__init__.py") {
+    version = source.match(/^__version__[ \t]*=[ \t]*(["'])([^"'\r\n]+)\1/m)?.[2];
+  } else if (file === "jax/version.py") {
+    version = source.match(/^_version[ \t]*=[ \t]*(["'])([^"'\r\n]+)\1/m)?.[2];
+  } else if (file === "tensorflow/tf_version.bzl") {
+    version = source.match(/^TF_VERSION[ \t]*=[ \t]*"([^"\r\n]+)"/m)?.[1];
+  } else if (file === "litert/version.bzl") {
+    version = source.match(/^LITERT_EXPERIMENTAL_VERSION[ \t]*=[ \t]*"([^"\r\n]+)"/m)?.[1];
   }
   if (typeof version !== "string" || !version.trim()) {
     throw new Error(`No version found in ${file}`);
@@ -64,9 +83,13 @@ async function loadProjectBranchVersion(repository, file, cell) {
   }
 }
 
-for (const row of document.querySelectorAll("tr[data-version-file]")) {
-  const [project, releaseCell, dateCell, branchCell] = row.cells;
-  const repository = project.querySelector("a").pathname.slice(1);
+for (const row of document.querySelectorAll("tbody tr")) {
+  const project = row.querySelector('th[scope="row"] a');
+  if (!project) continue;
+  const [, releaseCell, dateCell, branchCell] = row.cells;
+  const repository = project.pathname.slice(1);
   loadProjectRelease(repository, releaseCell, dateCell);
-  loadProjectBranchVersion(repository, row.dataset.versionFile, branchCell);
+  if (row.dataset.versionFile) {
+    loadProjectBranchVersion(repository, row.dataset.versionFile, branchCell);
+  }
 }
