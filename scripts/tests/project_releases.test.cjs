@@ -6,12 +6,12 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../../assets/project-releases.js"), "utf8");
 
-function dashboard(responses = new Map()) {
+function dashboard(responses = new Map(), rows = []) {
   const errors = [];
   const context = vm.createContext({
     AbortSignal,
     document: {
-      querySelectorAll: () => [],
+      querySelectorAll: () => rows,
       createElement: tag => ({tag}),
     },
     fetch: async url => {
@@ -42,6 +42,51 @@ test("reads the package declaration, not a tooling or dependency version", () =>
     '{"dependencies":{"version":"99.0"},"version":"0.4.2"}'), "0.4.2");
   assert.equal(context.branchVersion("onnx_proto/cmake/onnx_light_version.h",
     '#define ONNX_LIGHT_VERSION_MAJOR 0\n#define ONNX_LIGHT_VERSION "0.2.15"\n'), "0.2.15");
+});
+
+test("reads external branch versions without confusing them with other declarations", () => {
+  const {context} = dashboard();
+  for (const [file, text, version] of [
+    ["VERSION_INFO", "0.20.0-dev\r\n", "0.20.0-dev"],
+    ["imblearn/VERSION.txt", "0.15.dev0\n", "0.15.dev0"],
+    ["py-polars/pyproject.toml", "[project]\nversion = '2.2.0'\n", "2.2.0"],
+    ["pyproject.toml", "[tool.linter]\nversion = '99.0'\n[tool.poetry]\nversion = '2.13.0'\n", "2.13.0"],
+    ["CMakeLists.txt", "cmake_minimum_required(VERSION 3.18)\nproject(xgboost LANGUAGES CXX\n VERSION 3.5.0)", "3.5.0"],
+    ["CMakeLists.txt", "set(LLAMA_VERSION_MAJOR 1)\nset(LLAMA_VERSION_MINOR 2)\nset(LLAMA_VERSION_PATCH 0)", "1.2.0"],
+    ["sklearn/__init__.py", 'dependency_version = "99.0"\n__version__ = "1.11.dev0"\n', "1.11.dev0"],
+    ["jax/version.py", '_version = "0.12.2"\n', "0.12.2"],
+    ["tensorflow/tf_version.bzl", 'VERSION_SUFFIX = "-dev"\nTF_VERSION = "2.23.0"\n', "2.23.0"],
+    ["litert/version.bzl", 'LITERT_FULL_VERSION = "1.5.0"\nLITERT_EXPERIMENTAL_VERSION = "2.6.0"\n', "2.6.0"],
+  ]) {
+    assert.equal(context.branchVersion(file, text), version, file);
+  }
+  assert.throws(() => context.branchVersion("VERSION_NUMBER", "not a version"), /No version found/);
+  assert.throws(() => context.branchVersion("CMakeLists.txt",
+    "cmake_minimum_required(VERSION 3.18)\nset(LLAMA_VERSION_MAJOR 1)"), /No version found/);
+});
+
+test("loads releases for build-derived projects without fetching a branch version", async () => {
+  const release = cell();
+  const date = cell();
+  const branch = {textContent: "Build-derived"};
+  const {errors} = dashboard(new Map([
+    ["https://api.github.com/repos/vllm-project/vllm/releases/latest", Response.json({
+      tag_name: "v0.35.0",
+      published_at: "2026-12-08T23:30:00Z",
+    })],
+  ]), [
+    {querySelector: () => null},
+    {
+      querySelector: () => ({pathname: "/vllm-project/vllm"}),
+      cells: [null, release, date, branch],
+      dataset: {},
+    },
+  ]);
+  await new Promise(setImmediate);
+  assert.deepEqual(errors, []);
+  assert.equal(release.children[0].textContent, "v0.35.0");
+  assert.equal(date.children[0].textContent, "2026-12-08");
+  assert.equal(branch.textContent, "Build-derived");
 });
 
 test("links the release tag and default-branch version and displays the publication date in UTC", async () => {

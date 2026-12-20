@@ -22,6 +22,8 @@ class RepositoryLinksParser(HTMLParser):
         self.current_heading = None
         self.dashboard_icon_links = []
         self.current_dashboard_icon_link = None
+        self.table_bodies = []
+        self.current_table_body = None
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -35,6 +37,9 @@ class RepositoryLinksParser(HTMLParser):
                 attrs.get("aria-labelledby") or attrs.get("aria-label"), []
             )
             self.navs.append(self.current_nav)
+        elif tag == "tbody":
+            self.current_table_body = []
+            self.table_bodies.append((attrs.get("aria-labelledby"), self.current_table_body))
         elif tag == "a":
             self.current_link = [attrs.get("href"), ""]
             if self.current_dashboard_group is not None:
@@ -70,6 +75,8 @@ class RepositoryLinksParser(HTMLParser):
             self.links.append(link)
             if self.current_nav is not None:
                 self.current_nav[1].append(link)
+            if self.current_table_body is not None:
+                self.current_table_body.append(link)
             if self.current_dashboard_group is not None:
                 self.current_dashboard_group["links"].append(link)
             if len(self.current_link) > 2:
@@ -80,6 +87,8 @@ class RepositoryLinksParser(HTMLParser):
                 self.current_dashboard_icon_link = None
         elif tag == "nav":
             self.current_nav = None
+        elif tag == "tbody":
+            self.current_table_body = None
         elif tag == "div" and self.current_dashboard_group is not None:
             self.current_dashboard_group = None
 
@@ -250,9 +259,50 @@ class TestHomepagePrLayout(unittest.TestCase):
         self.assertIn(page, [href for href, _ in overview["links"]])
         dashboard = RepositoryLinksParser()
         dashboard.feed((ROOT / page).read_text(encoding="utf-8"))
-        self.assertEqual(dashboard.links, [("../index.html", "\u2190 back to home"), *projects])
+        self.assertEqual(dashboard.links[0], ("../index.html", "\u2190 back to home"))
+        self.assertEqual(dashboard.table_bodies[0][1], projects)
         self.assertEqual(dashboard.scripts, ["../assets/project-releases.js"])
         self.assertTrue((ROOT / "assets/project-releases.js").is_file())
+
+    def test_project_releases_groups_external_projects_separately(self):
+        page = (ROOT / "dashboard/project-releases.html").read_text(encoding="utf-8")
+        dashboard = RepositoryLinksParser()
+        dashboard.feed(page)
+        label, links = dashboard.table_bodies[1]
+        self.assertEqual(label, "external-projects-title")
+        self.assertIn(f'<th id="{label}" scope="rowgroup" colspan="4">', page)
+        repositories = [
+            "onnx/onnx",
+            "microsoft/onnxruntime",
+            "microsoft/onnxruntime-genai",
+            "microsoft/onnxruntime-extensions",
+            "vllm-project/vllm",
+            "localai-org/vllm.cpp",
+            "sgl-project/sglang",
+            "ollama/ollama",
+            "ggml-org/llama.cpp",
+            "scikit-learn/scikit-learn",
+            "pytorch/pytorch",
+            "tensorflow/tensorflow",
+            "triton-lang/triton",
+            "huggingface/transformers",
+            "scikit-learn-contrib/category_encoders",
+            "scikit-learn-contrib/imbalanced-learn",
+            "jax-ml/jax",
+            "microsoft/LightGBM",
+            "google-ai-edge/LiteRT",
+            "pandas-dev/pandas",
+            "perpetual-ml/perpetual",
+            "pola-rs/polars",
+            "sebp/scikit-survival",
+            "sktime/sktime",
+            "statsmodels/statsmodels",
+            "dmlc/xgboost",
+        ]
+        self.assertCountEqual(
+            [href for href, _ in links],
+            [f"https://github.com/{repo}" for repo in repositories],
+        )
 
     def test_dashboard_links_have_accessible_icons(self):
         parser = RepositoryLinksParser()
