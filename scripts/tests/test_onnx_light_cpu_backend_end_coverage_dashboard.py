@@ -67,5 +67,30 @@ class TestOnnxLightCpuBackendEndCoverageDashboard(unittest.TestCase):
         self.assertIn('<script src="../../assets/last-updated.js">', text)
 
 
+class TestExtensionDashboards(unittest.TestCase):
+    def test_pages_read_their_project_data(self):
+        data = "https://raw.githubusercontent.com/xadupre/_public_data/main"
+        for project in ("onnx-light-cuda", "onnx-light-kernel-images"):
+            backend = project.replace("-", "_")
+            folder = os.path.join(REPO_ROOT, "dashboard", project)
+            with self.subTest(project=project):
+                coverage = _read(os.path.join(folder, "backend-coverage.html"))
+                self.assertIn(f'const JSON_URL = "{data}/{project}/backend_test_coverage.json";', coverage)
+                self.assertIn(f"(payload.totals || {{}}).{backend}", coverage)
+                self.assertIn(f"state.hideSucceeded && row.{backend}", coverage)
+                self.assertNotIn("onnx_light_cpu", coverage)
+                size = _read(os.path.join(folder, "package-size.html"))
+                for name in ("so_sizes.csv", "wheel_sizes.csv", "loc.csv"):
+                    self.assertIn(f"{data}/{project}/{name}", size)
+                self.assertNotIn("onnx-light-cpu", size)
+
+    def test_only_cuda_reports_tests_without_extension_kernel(self):
+        folder = os.path.join(REPO_ROOT, "dashboard")
+        cuda = _read(os.path.join(folder, "onnx-light-cuda", "backend-coverage.html"))
+        images = _read(os.path.join(folder, "onnx-light-kernel-images", "backend-coverage.html"))
+        self.assertIn('startsWith("no onnx-light-cuda kernel ran")', cuda)
+        self.assertNotIn("hideNoKernel", images)
+
+
 if __name__ == "__main__":
     unittest.main()
