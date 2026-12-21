@@ -143,10 +143,34 @@
       return node;
     }
 
-    function chart(canvas, data, unit) {
+    const referenceLine = {
+      id: "referenceLine",
+      afterDatasetsDraw(instance, args, options) {
+        const { ctx, chartArea, scales: { y } } = instance;
+        const position = y.getPixelForValue(options.value);
+        if (position < chartArea.top || position > chartArea.bottom) return;
+        ctx.save();
+        ctx.strokeStyle = "#8b949e";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(chartArea.left, position);
+        ctx.lineTo(chartArea.right, position);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
+
+    function chart(canvas, data, unit, reference) {
+      const includeReference = scale => {
+        if (reference === undefined || !data.length || scale.options.min !== undefined) return;
+        scale.min = Number.isFinite(scale.min) ? Math.min(scale.min, reference) : reference;
+        scale.max = Number.isFinite(scale.max) ? Math.max(scale.max, reference) : reference;
+      };
       const instance = new Chart(canvas, {
         type: "line",
         data: { datasets: data },
+        plugins: reference === undefined ? [] : [referenceLine],
         options: {
           responsive: true, maintainAspectRatio: false, parsing: false,
           scales: {
@@ -155,9 +179,13 @@
               title: { display: true, text: "Tensor weights (MiB)", color: "#8b949e" },
               ticks: { color: "#8b949e" },
             } : { type: "time", time: { unit: "day" }, ticks: { color: "#8b949e" } },
-            y: { type: "logarithmic", title: { display: true, text: unit, color: "#8b949e" }, ticks: { color: "#8b949e" } },
+            y: {
+              type: "logarithmic", title: { display: true, text: unit, color: "#8b949e" }, ticks: { color: "#8b949e" },
+              afterDataLimits: includeReference,
+            },
           },
           plugins: {
+            referenceLine: { value: reference },
             legend: { labels: { color: "#c9d1d9" } },
             tooltip: { callbacks: { afterLabel: item => [
               `Version: ${item.raw.version}`, `Machine: ${item.raw.machine}`, `Run: ${item.raw.runId}`,
@@ -170,7 +198,7 @@
       charts.push(instance);
     }
 
-    function chartPanel(parent, title, label, data, unit, note) {
+    function chartPanel(parent, title, label, data, unit, note, reference) {
       const panel = parent.appendChild(create("section", "panel"));
       panel.appendChild(create("h3", "", title));
       if (note !== undefined) panel.appendChild(create("p", "hint speedup-note", note));
@@ -178,7 +206,7 @@
       const canvas = wrap.appendChild(create("canvas"));
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", label);
-      chart(canvas, data, unit);
+      chart(canvas, data, unit, reference);
     }
 
     function latestTable(selected, metric) {
@@ -243,11 +271,11 @@
           `${label} timing`, datasets(operationRows, metric, null, options), "milliseconds");
         chartPanel(pair, "Speedup over ONNX (higher is better)", `${label} same-run speedup over ONNX`,
           speedups, "ONNX time / onnx-light time",
-          speedups.length ? "" : "No native ONNX equivalent or no same-run baseline.");
+          speedups.length ? "" : "No native ONNX equivalent or no same-run baseline.", 1);
         if (threadSpeedups.length) {
           chartPanel(pair, "onnx-light thread speedup (higher is better)",
             `${label} onnx-light speedup from one to four threads`,
-            threadSpeedups, "1-thread time / 4-thread time");
+            threadSpeedups, "1-thread time / 4-thread time", undefined, 1);
         }
         section.appendChild(latestTable(operationRows, metric));
       }
