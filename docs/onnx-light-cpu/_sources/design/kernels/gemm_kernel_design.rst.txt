@@ -254,6 +254,12 @@ register tiles, then reduce ``MC``/``NC`` when necessary to expose enough work
 for the available threads. The selected values and ``useful_threads`` estimate
 drive execution rather than being descriptive metadata.
 
+For ONNX MatMul on ``INT32``, ``INT64``, ``UINT32``, and ``UINT64``,
+``IntegerMatMulExecutionPlan`` reuses the same shape and broadcasting rules. It
+schedules independent output rows and computes directly at the input bit
+width (modulo 2\ :sup:`32` or 2\ :sup:`64`), without floating-point conversion
+or prepared weights.
+
 A shape is *skinny* when one output dimension is smaller than the SIMD tile,
 so the ordinary 2D micro-kernel would leave most of its vector lanes idle:
 **skinny-M** means few rows (``m <= register_rows``, e.g. an ``M == 1`` matvec)
@@ -600,9 +606,7 @@ gains.
        ``ml_cpu_compute/src/math/exp_log.cc``). This is correct and
        reuses the full float32 SIMD path for the matmul itself, but the
        widen/round-trip is pure per-element overhead with no vectorization of
-       its own (see ``plot_gemm_dtype_benchmark.py`` in the benchmark gallery
-       for measured overhead across representative shapes). What remains is
-       the **SIMD acceleration layer**: real half-precision vector
+       its own. What remains is the **SIMD acceleration layer**: real half-precision vector
        micro-kernels (AVX2 ``F16C``/``VCVTPH2PS`` for convert-then-FMA-in-
        float32, or native ``AVX-512FP16``/``BF16`` instructions where present)
        integrated into the existing packing/blocking/dispatch machinery
@@ -709,7 +713,7 @@ retain their existing dispatch.
 Prepared wide-projection scheduling investigation
 -------------------------------------------------
 
-The ``prepared_wide`` mode of ``tools/gemm_throughput.cc`` measures the
+The ``prepared_wide`` mode of ``tools_ol_cpu/gemm_throughput.cc`` measures the
 runtime's ``GemmWidePreparedB`` entry point directly. This distinction matters:
 ``GemmPlan`` prepares wide weights only for M=128. The MatMul and Gemm adapters
 now use the general ``GemmPreparedB`` panels described in
@@ -759,7 +763,7 @@ each ISA ceiling):
      -DONNX_LIGHT_CPU_BUILD_BENCHMARKS=ON \
      -DONNX_LIGHT_CPU_MAX_SIMD_LEVEL=AVX2
    cmake --build "$root/build/temp" --parallel 48 \
-     --target gemm_throughput test_gemm_kernel test_gemm_plan test_execution
+     --target gemm_throughput ml_cpu_compute_tests
    taskset -c 0-3 "$root/build/temp/gemm_throughput" 1 prepared_wide fp32
    taskset -c 0-3 "$root/build/temp/gemm_throughput" 4 prepared_wide fp32
    taskset -c 0-3 "$root/build/temp/gemm_throughput" 2 prepared_wide fp32

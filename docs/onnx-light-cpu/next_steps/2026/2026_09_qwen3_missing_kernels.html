@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Qwen3 Missing-Kernel Implementation Plan &#8212; onnx-light-cpu 0.2.13 documentation</title>
+    <title>Qwen3 Missing-Kernel Implementation Plan &#8212; onnx-light-cpu 0.2.16 documentation</title>
   
   
   
@@ -47,7 +47,7 @@
 
     <script src="../../_static/jquery.js?v=5d32c60e"></script>
     <script src="../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-    <script src="../../_static/documentation_options.js?v=ba481074"></script>
+    <script src="../../_static/documentation_options.js?v=e2418eca"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -67,7 +67,7 @@
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Dec 15, 2026"/>
+    <meta name="docbuild:last-update" content="Dec 21, 2026"/>
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -139,8 +139,8 @@
       
     
     
-    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.13 documentation - Home"/>
-    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.13 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-light" alt="onnx-light-cpu 0.2.16 documentation - Home"/>
+    <img src="../../_static/logo.svg" class="logo__image only-dark pst-js-only" alt="onnx-light-cpu 0.2.16 documentation - Home"/>
   
   
 </a></div>
@@ -483,6 +483,9 @@
 <dt class="field-odd">Date<span class="colon">:</span></dt>
 <dd class="field-odd"><p>2026-09</p>
 </dd>
+<dt class="field-even">Updated<span class="colon">:</span></dt>
+<dd class="field-even"><p>2026-12-20</p>
+</dd>
 </dl>
 <p><strong>in progress</strong></p>
 <section id="objective-and-boundary">
@@ -499,10 +502,10 @@ they do not introduce a second implementation of their shared engines.</p>
 <p>Already available: <code class="docutils literal notranslate"><span class="pre">GroupQueryAttention</span></code> with fused RoPE and tensor cache
 inputs/outputs, <code class="docutils literal notranslate"><span class="pre">RMSNormalization</span></code>, <code class="docutils literal notranslate"><span class="pre">Sigmoid</span></code>, <code class="docutils literal notranslate"><span class="pre">Mul</span></code>, <code class="docutils literal notranslate"><span class="pre">Sub</span></code>, and the
 shared matrix engine. Since this plan was written, <code class="docutils literal notranslate"><span class="pre">Gather</span></code>, <code class="docutils literal notranslate"><span class="pre">Cast</span></code>,
-<code class="docutils literal notranslate"><span class="pre">Split</span></code>, <code class="docutils literal notranslate"><span class="pre">SimplifiedLayerNormalization</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">SkipSimplifiedLayerNormalization</span></code> have also been delivered. Reuse them
-rather than introducing new attention, normalization, layout, or activation
-kernels.</p>
+<code class="docutils literal notranslate"><span class="pre">Split</span></code>, <code class="docutils literal notranslate"><span class="pre">SimplifiedLayerNormalization</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SkipSimplifiedLayerNormalization</span></code>, and INT64 <code class="docutils literal notranslate"><span class="pre">ReduceSum</span></code> have also been
+delivered. Reuse them rather than introducing new attention, normalization,
+layout, or activation kernels.</p>
 </section>
 <section id="runtime-prerequisites-not-new-cpu-kernels">
 <h2>Runtime prerequisites, not new CPU kernels<a class="headerlink" href="#runtime-prerequisites-not-new-cpu-kernels" title="Link to this heading">#</a></h2>
@@ -523,10 +526,12 @@ prerequisite for the initial kernel milestone, which uses the existing tensor
 </section>
 <section id="progress-snapshot">
 <h2>Progress snapshot<a class="headerlink" href="#progress-snapshot" title="Link to this heading">#</a></h2>
-<p>As of 2026-09-18, K04 and K07 are complete. K01–K03, K05, K06, and K08 have
-delivered foundations or their principal kernels but retain the optimization
-and integration work listed below. K00 is partially covered by their direct
-and backend fixtures. K09 has not started.</p>
+<p>K04, K05, and K07 are complete at the individual-kernel level. K01–K03 have
+prepared and optimized paths for eligible INT4 projections, but still need
+validation against the audited graph. K06 and K08 have their principal
+kernels, with layout and differential coverage still open. K00 is partially
+covered by direct and backend fixtures; the complete-block acceptance in K09
+is still open.</p>
 <p>The delivered operator work is:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Gather</span></code>: <a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/666">#666</a>;</p></li>
@@ -537,24 +542,29 @@ and backend fixtures. K09 has not started.</p>
 precision and SIMD work in
 <a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/732">#732</a>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SkipSimplifiedLayerNormalization</span></code>:
-<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/678">#678</a>.</p></li>
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/678">#678</a>;</p></li>
+<li><p>INT64 <code class="docutils literal notranslate"><span class="pre">ReduceSum</span></code>:
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/846">#846</a>;</p></li>
 <li><p>portable packed <code class="docutils literal notranslate"><span class="pre">MatMulNBits</span></code> foundation:
-<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/737">#737</a>.</p></li>
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/737">#737</a>;</p></li>
+<li><p>prepared INT4 SIMD paths and AVX2 prefill/decode optimizations:
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/757">#757</a>,
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/821">#821</a>, and
+<a class="reference external" href="https://github.com/xadupre/onnx-light-cpu/pull/1211">#1211</a>.</p></li>
 </ul>
-<p>The remaining critical path is prepared-weight persistence, optimized decode
-GEMV and prefill GEMM, INT64 <code class="docutils literal notranslate"><span class="pre">ReduceSum</span></code>, and complete-block integration.
+<p>The next step is K09: run the deterministic FP32-projection block from the
+operator slice, then rerun it with INT4 projections and validate prepared
+weight reuse, prefill, and repeated decode with explicit execution ownership.
 Zero-copy <code class="docutils literal notranslate"><span class="pre">Reshape</span></code> and persistent KV-cache work remain owned by
 <code class="docutils literal notranslate"><span class="pre">onnx-light</span></code>; they affect efficiency but do not block the initial
 past/present-tensor correctness milestone.</p>
 </section>
 <section id="pr-sequence">
 <h2>PR sequence<a class="headerlink" href="#pr-sequence" title="Link to this heading">#</a></h2>
-<p>K01 now has a portable packed-INT4/block-32 foundation with schema, symbolic
-shape inference, zero scratch-memory accounting, gradients, bias fusion, and
-Qwen2/Qwen3-shaped backend benchmarks. Prepared-weight persistence and the
-optimized K02/K03 paths remain pending. K00 continues to establish the
-complete model contract; model downloads and a generation benchmark are not
-prerequisites for isolated kernel development.</p>
+<p>K01–K03 build on the portable packed-INT4/block-32 foundation with prepared
+weight reuse and specialized single-row and multi-row kernels where eligible.
+K00 continues to establish the complete model contract; model downloads and
+a generation benchmark are not prerequisites for the deterministic block.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
 <col style="width: 8.0%" />
@@ -591,9 +601,9 @@ types with packed UINT8 INT2/INT4/INT8 weights, <code class="docutils literal no
 <code class="docutils literal notranslate"><span class="pre">accuracy_level=4</span></code>. Match packed layout, implicit zero points, scale
 indexing, and padding against ONNX Runtime. Reuse constant packed
 weights; reject unsupported variants explicitly without expanding the
-complete weight matrix. The portable direct-packed contract, schema,
-shape inference, gradients, fusion, tests, and benchmarks are delivered;
-prepared-weight persistence remains.</p></td>
+complete weight matrix. Eligible block-32 accuracy-4 INT4 constants
+can reuse a prepared runtime value; confirm coverage for the audited
+projections without assuming all variants use that path.</p></td>
 <td><p>K00</p></td>
 </tr>
 <tr class="row-even"><td><p>K02</p></td>
@@ -602,9 +612,9 @@ prepared-weight persistence remains.</p></td>
 <td><p>The K01 plan executes <code class="docutils literal notranslate"><span class="pre">M=1</span></code> for every audited projection, including
 the vocabulary head. Scales and zero points are applied while
 consuming bounded panels. Exact packing/tail tests and numerical
-comparisons pass; repeated calls do not repack constant weights. The
-portable kernel and Qwen-shaped <code class="docutils literal notranslate"><span class="pre">M=1</span></code> benchmarks are delivered; the
-dedicated optimized GEMV and prepared-weight reuse remain.</p></td>
+comparisons pass; repeated calls do not repack constant weights.
+The specialized AVX2 single-row path is delivered; validate dispatch
+and reuse across the audited decode shapes.</p></td>
 <td><p>K01</p></td>
 </tr>
 <tr class="row-odd"><td><p>K03</p></td>
@@ -612,9 +622,9 @@ dedicated optimized GEMV and prepared-weight reuse remain.</p></td>
 <td><p>INT4 small-M and prefill GEMM.</p></td>
 <td><p>Reuse the same compressed weights for short prompts and prefill.
 Bound workspace, cover partial blocks and output tails, and publish
-latency and memory comparisons without regressing decode. The portable
-direct-packed path and a Qwen3 <code class="docutils literal notranslate"><span class="pre">M=8</span></code> benchmark are delivered; tiled
-SIMD prefill performance remains.</p></td>
+latency and memory comparisons without regressing decode. The AVX2
+multi-row path reuses packed weights across rows; the audited prefill
+latency and memory comparison remains open.</p></td>
 <td><p>K02</p></td>
 </tr>
 <tr class="row-even"><td><p>K04</p></td>
@@ -627,13 +637,13 @@ the entire embedding table.</p></td>
 <td><p>K00</p></td>
 </tr>
 <tr class="row-odd"><td><p>K05</p></td>
-<td><p>Partial</p></td>
+<td><p>Complete</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Cast</span></code> and <code class="docutils literal notranslate"><span class="pre">ReduceSum</span></code> mask prelude.</p></td>
 <td><p>INT64 mask reduction with tensor axes and <code class="docutils literal notranslate"><span class="pre">keepdims=0</span></code> followed by
 INT64-to-INT32 conversion matches the source schemas. Test empty
 reductions, axes, dtype boundaries, and malformed inputs. GQA length
-validation must not redefine generic ONNX Cast semantics. <code class="docutils literal notranslate"><span class="pre">Cast</span></code> and
-its audited Qwen conversions are delivered; INT64 <code class="docutils literal notranslate"><span class="pre">ReduceSum</span></code> remains.</p></td>
+validation must not redefine generic ONNX Cast semantics. Both kernels
+are delivered; their composition in the decoder block is tracked by K09.</p></td>
 <td><p>K00</p></td>
 </tr>
 <tr class="row-even"><td><p>K06</p></td>
@@ -669,7 +679,7 @@ prerequisite for correct execution.</p></td>
 <td><p>K07</p></td>
 </tr>
 <tr class="row-odd"><td><p>K09</p></td>
-<td><p>Not started</p></td>
+<td><p>Open</p></td>
 <td><p>Complete block and native INT4 graph integration.</p></td>
 <td><p>First execute a deterministic block with FP32 MatMul using K04-K08,
 then replace projections with K01-K03. Compare intermediates, logits,
@@ -803,7 +813,7 @@ end-to-end Qwen performance parity.</p>
     <div class="footer-items__start">
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Dec 15, 2026.
+  Last updated on Dec 21, 2026.
 </p></div>
       
     </div>

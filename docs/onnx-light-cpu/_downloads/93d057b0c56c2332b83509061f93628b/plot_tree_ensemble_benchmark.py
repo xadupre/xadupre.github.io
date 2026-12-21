@@ -29,7 +29,9 @@ import onnxruntime
 # ``onnx-light`` ships ``onnx_light.onnx`` as a drop-in replacement for the
 # ``onnx`` package; use it to build the models so the example depends on
 # onnx-light rather than onnx.
-from onnx_light.onnx import TensorProto, checker, helper, numpy_helper
+import onnx_light.onnx.helper as oh
+import onnx_light.onnx.numpy_helper as onh
+from onnx_light.onnx import TensorProto, checker
 from onnx_light.onnx.reference import ReferenceEvaluator
 
 from onnx_light_cpu import register_kernels
@@ -105,34 +107,34 @@ def make_case(trees, features, rows, seed):
         for leaf in range(leaf_count):
             leaf_weights.append(((leaf + tree) % 11 - 5) / (max(trees, 1) * 8.0))
 
-    node = helper.make_node(
+    node = oh.make_node(
         "TreeEnsemble",
         ["X"],
         ["scores"],
         domain="ai.onnx.ml",
         tree_roots=[tree * internal_count for tree in range(trees)],
         nodes_featureids=nodes_featureids,
-        nodes_splits=numpy_helper.from_array(np.asarray(nodes_splits, dtype=np.float32)),
-        nodes_modes=numpy_helper.from_array(np.zeros(len(nodes_splits), dtype=np.uint8)),
+        nodes_splits=onh.from_array(np.asarray(nodes_splits, dtype=np.float32)),
+        nodes_modes=onh.from_array(np.zeros(len(nodes_splits), dtype=np.uint8)),
         nodes_truenodeids=true_ids,
         nodes_falsenodeids=false_ids,
         nodes_trueleafs=true_leafs,
         nodes_falseleafs=false_leafs,
         leaf_targetids=[0] * len(leaf_weights),
-        leaf_weights=numpy_helper.from_array(np.asarray(leaf_weights, dtype=np.float32)),
+        leaf_weights=onh.from_array(np.asarray(leaf_weights, dtype=np.float32)),
         n_targets=1,
         aggregate_function=1,
         post_transform=0,
     )
-    graph = helper.make_graph(
+    graph = oh.make_graph(
         [node],
         f"tree_grid_t{trees}_f{features}_b{rows}",
-        [helper.make_tensor_value_info("X", TensorProto.FLOAT, [rows, features])],
-        [helper.make_tensor_value_info("scores", TensorProto.FLOAT, [rows, 1])],
+        [oh.make_tensor_value_info("X", TensorProto.FLOAT, [rows, features])],
+        [oh.make_tensor_value_info("scores", TensorProto.FLOAT, [rows, 1])],
     )
-    model = helper.make_model(
+    model = oh.make_model(
         graph,
-        opset_imports=[helper.make_opsetid("", 18), helper.make_opsetid("ai.onnx.ml", 5)],
+        opset_imports=[oh.make_opsetid("", 18), oh.make_opsetid("ai.onnx.ml", 5)],
         ir_version=13,
     )
     checker.check_model(model)
@@ -305,20 +307,20 @@ for row, trees in enumerate(tree_counts):
                 va="center",
                 color=speedup_annotation_color(speedups[trees][row_index, feature_index]),
             )
-    axes[row, 0].set_title(f"{trees:,} trees — CPU median time")
-    axes[row, 1].set_title(f"{trees:,} trees — speedup")
+    axes[row, 0].set_title(f"{trees:,} trees — onnx-light-cpu latency")
+    axes[row, 1].set_title(f"{trees:,} trees — ONNX Runtime / onnx-light-cpu latency")
 
 for axis in axes.flat:
     axis.set_xticks(range(len(feature_counts)), feature_counts, rotation=30)
     axis.set_yticks(range(len(batch_sizes)), batch_sizes)
     axis.set_xlabel("number of features")
     axis.set_ylabel("batch size")
-fig.colorbar(timing_image, ax=axes[:, 0], label="onnx-light CPU median time (us)")
+fig.colorbar(timing_image, ax=axes[:, 0], label="Median latency (µs)")
 fig.colorbar(
     speedup_image,
     ax=axes[:, 1],
-    label="speedup versus ONNX Runtime (red: slower, green: faster)",
+    label="onnx-light-cpu speedup (red: slower, green: faster)",
 )
-fig.suptitle("TreeEnsemble: depth 4, float32, one output")
+fig.suptitle("TreeEnsemble: onnx-light-cpu vs ONNX Runtime\nDepth 4, float32, one output")
 fig.savefig("plot_tree_ensemble_benchmark.png")
 plt.show()

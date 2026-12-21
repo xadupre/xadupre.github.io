@@ -25,24 +25,59 @@ This example calls :func:`onnx_light_cpu.benchmark_processor_performance` --
 the single public entry point produced by the
 :doc:`processor performance profile roadmap
 <../../next_steps/2026/2026_08_processor_performance_profile>` -- and renders
-its returned :class:`~onnx_light_cpu.ProcessorPerformanceProfile` end to end:
-topology, working-set sizes, warnings, a compact measurement table, memory
-bandwidth/latency plots, an arithmetic throughput plot, and a Roofline chart.
+its returned :class:`~onnx_light_cpu.ProcessorPerformanceProfile`.
 
-It does **not** re-implement any measurement: every number plotted below comes
-straight from the profile returned by that one call. Every reported number is
-an *effective, working-set measurement* taken on this exact host -- never a
-hardware maximum, a physical link rate, or a guaranteed peak (see the roadmap
-document linked above for the full measurement contract).
+The example does not run separate benchmarks for each plot: the data come from
+that one profile. Throughput and latency are effective measurements on this
+host, not hardware specifications or guaranteed peaks.
 
 The two participant policies answer different questions. ``single`` runs one
 worker (pinned to the requested logical processor when affinity is available);
 ``physical`` runs one worker per process-visible physical core, deliberately
-excluding extra simultaneous-multithreading siblings. The latter therefore
-reports aggregate throughput across physical cores, not throughput from one
-core.
+excluding extra simultaneous-multithreading siblings. Throughput for
+``physical`` is aggregate across those workers; latency is reported per load.
 
-.. GENERATED FROM PYTHON SOURCE LINES 28-35
+What each section shows:
+
+1. **Setup** runs the benchmark once with both policies and requests latency
+   and single-worker affinity. The repeat count and minimum sample duration
+   control how much timing data the run collects.
+2. **Topology, selected affinities, and working-set sizes** reports detected
+   cores and cache sharing, then lists the actual worker counts, pinning status,
+   per-worker working sets, and warnings so you can see what the host ran.
+3. **Plot 1: cache hierarchy and measured working sets** compares detected
+   cache capacity with the per-worker data size used by the benchmark
+   (preferring ``single``). This shows how the benchmark targets a cache level
+   or, for RAM, a working set beyond the last-level cache.
+4. **Compact measurement table** lists median read, write, and copy bandwidth
+   by level and policy, plus median arithmetic throughput by element type and
+   policy with the selected implementation name. Use it to look up values
+   without estimating bar heights.
+5. **Plot 2: bandwidth by memory level** compares warmed sequential reads,
+   cached writes, and copies in effective GB/s for each policy. Look for which
+   access patterns benefit from cache residency and how much aggregate
+   bandwidth increases when all visible physical cores participate.
+6. **Plot 3: aggregate read bandwidth scaling by core count** varies the
+   number of physical cores for sequential reads at available L1/L2/L3
+   levels, not RAM. Look for where adding cores stops yielding proportional
+   gains, a sign that a shared resource may be saturating.
+7. **Plot 4: dependent-load latency by memory level** times randomized pointer
+   chasing in nanoseconds per load. Each load depends on the previous one, so
+   the plot shows the cost of a single access rather than streaming bandwidth;
+   higher latency with ``physical`` can indicate contention.
+8. **Plot 5: arithmetic throughput by element type and thread policy**
+   measures register-resident arithmetic in GOP/s. Compare element types and
+   single-worker versus aggregate throughput without streaming memory traffic
+   dominating the measurement.
+9. **Plot 6: Roofline** combines the measured read bandwidth and arithmetic
+   throughput into an estimated ceiling for each element type, policy, and
+   level. The crossover marks the operations per byte below which bandwidth
+   is the estimated limit and above which arithmetic throughput is the limit.
+10. **Serialization** checks that the exported JSON-compatible profile retains
+    its schema version and prints the top-level keys and JSON size, showing
+    what can be saved alongside a run.
+
+.. GENERATED FROM PYTHON SOURCE LINES 63-70
 
 Setup
 -----
@@ -52,7 +87,7 @@ duration, a smaller memory budget) so the example still runs quickly as a
 unit test while exercising every public result path: both thread policies,
 latency, an explicit affinity, and every element type this host can supply.
 
-.. GENERATED FROM PYTHON SOURCE LINES 35-93
+.. GENERATED FROM PYTHON SOURCE LINES 70-128
 
 .. code-block:: Python
 
@@ -127,20 +162,20 @@ latency, an explicit affinity, and every element type this host can supply.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 94-104
+.. GENERATED FROM PYTHON SOURCE LINES 129-139
 
 Topology, selected affinities, and working-set sizes
 -----------------------------------------------------
 
-Everything below is read from ``profile.topology`` and ``profile.memory`` /
-``profile.compute`` -- no separate measurement is taken here.
+The metadata, topology, memory entries, and warnings come from ``profile``;
+no separate performance measurement is taken here.
 
 A cache descriptor's ``sharing_thread_count`` is the number of logical
 processors that share that cache instance: one means private to one logical
 processor, while a larger value means shared by that many logical processors.
 It does not mean that every cache at a given level has one global instance.
 
-.. GENERATED FROM PYTHON SOURCE LINES 104-140
+.. GENERATED FROM PYTHON SOURCE LINES 139-175
 
 .. code-block:: Python
 
@@ -188,20 +223,20 @@ It does not mean that every cache at a given level has one global instance.
 
  .. code-block:: none
 
-    processor=INTEL(R) XEON(R) PLATINUM 8573C
+    processor=AMD EPYC 9V45 96-Core Processor
     platform=linux compiler=gcc
     timer=std::chrono::steady_clock schema_version=2
     logical_threads=4 physical_cores=2 performance_cores=2 efficiency_cores=0 cache_topology_detected=True
       L1 data      size=     49152 bytes line= 64 sharing_threads=  2 confidence=detected
       L1 instruction size=     32768 bytes line= 64 sharing_threads=  2 confidence=detected
-      L2 unified   size=   2097152 bytes line= 64 sharing_threads=  2 confidence=detected
-      L3 unified   size= 272629760 bytes line= 64 sharing_threads=  4 confidence=detected
+      L2 unified   size=   1048576 bytes line= 64 sharing_threads=  2 confidence=detected
+      L3 unified   size=  33554432 bytes line= 64 sharing_threads=  4 confidence=detected
 
     selected affinities and working-set sizes (memory levels):
       L1  single   participants=1  affinity_pinned=True  working_set=     24576 bytes
       L1  physical participants=2  affinity_pinned=True  working_set=     24576 bytes
-      L2  single   participants=1  affinity_pinned=True  working_set=   1048576 bytes
-      L2  physical participants=2  affinity_pinned=True  working_set=   1048576 bytes
+      L2  single   participants=1  affinity_pinned=True  working_set=    524288 bytes
+      L2  physical participants=2  affinity_pinned=True  working_set=    524288 bytes
 
     warnings:
       - memory L3 read (single): working set unavailable for the requested memory level
@@ -227,14 +262,12 @@ It does not mean that every cache at a given level has one global instance.
       - memory RAM read_modify_write (physical): working set unavailable for the requested memory level
       - memory RAM latency (physical): working set unavailable for the requested memory level
       - compute float16 (single): no compiled and runtime-detected native arithmetic path for this element type
-      - compute bfloat16 (single): no compiled and runtime-detected native arithmetic path for this element type
       - compute float16 (physical): no compiled and runtime-detected native arithmetic path for this element type
-      - compute bfloat16 (physical): no compiled and runtime-detected native arithmetic path for this element type
 
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 141-150
+.. GENERATED FROM PYTHON SOURCE LINES 176-185
 
 Plot 1: cache hierarchy and measured working sets
 --------------------------------------------------
@@ -246,7 +279,7 @@ cache. Cache annotations state whether each selected cache descriptor is
 private or how many logical processors share it. RAM has no detected capacity:
 its bar is only the working set used by the benchmark.
 
-.. GENERATED FROM PYTHON SOURCE LINES 150-227
+.. GENERATED FROM PYTHON SOURCE LINES 185-262
 
 .. code-block:: Python
 
@@ -339,7 +372,7 @@ its bar is only the working set used by the benchmark.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 228-256
+.. GENERATED FROM PYTHON SOURCE LINES 263-291
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -370,17 +403,16 @@ a cache shared with sibling threads). For ``RAM`` the working set is chosen
 detected capacity, so only the working-set bar is drawn. A missing left bar
 therefore means "no cache descriptor at this level", never "capacity zero".
 
-.. GENERATED FROM PYTHON SOURCE LINES 258-265
+.. GENERATED FROM PYTHON SOURCE LINES 293-299
 
 Compact measurement table
 -------------------------
 
-One line per available (level/policy) bandwidth+latency measurement and per
-(element type/policy) compute measurement. Values are the *median* of the
-raw samples retained in the profile; all figures are effective measurements
-on this host, not a hardware specification.
+The bandwidth table has one row per available level and policy. The compute
+table has one row per element type, with one column per policy. Values are
+the *median* of the raw samples retained in the profile.
 
-.. GENERATED FROM PYTHON SOURCE LINES 265-289
+.. GENERATED FROM PYTHON SOURCE LINES 299-323
 
 .. code-block:: Python
 
@@ -419,21 +451,22 @@ on this host, not a hardware specification.
 
     memory bandwidth (effective, median of raw samples):
       level policy    read GB/s  write GB/s  copy GB/s
-      L1   single        59.02       41.16     160.44
-      L1   physical     119.21       84.79     305.68
-      L2   single        61.21       22.11      77.93
-      L2   physical     121.35       59.66     137.85
+      L1   single        73.61       62.41     268.44
+      L1   physical     138.52      128.23     528.83
+      L2   single        71.54       93.25     256.64
+      L2   physical     141.32      178.44     505.81
 
     compute throughput (effective, median of raw samples, GOP/s):
       dtype     impl            single    physical
-      float32   AVX-512          89.85      132.44
-      float64   AVX-512          46.74       78.55
-      int8      AVX-512         256.53      461.64
+      float32   AVX-512         142.43      283.91
+      float64   AVX-512          70.68      141.49
+      bfloat16  AVX-512         186.87      360.51
+      int8      AVX-512         569.30     1116.59
 
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 290-298
+.. GENERATED FROM PYTHON SOURCE LINES 324-332
 
 Plot 2: bandwidth by memory level
 ----------------------------------
@@ -444,7 +477,7 @@ for copy. Useful bytes are divided by elapsed monotonic wall-clock time, then
 the plot uses the median across recorded samples. Each participant owns
 disjoint storage; ``physical`` values are aggregate bandwidth.
 
-.. GENERATED FROM PYTHON SOURCE LINES 298-326
+.. GENERATED FROM PYTHON SOURCE LINES 332-360
 
 .. code-block:: Python
 
@@ -488,7 +521,7 @@ disjoint storage; ``physical`` values are aggregate bandwidth.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 327-353
+.. GENERATED FROM PYTHON SOURCE LINES 361-387
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -517,16 +550,16 @@ scales with core count in the private caches (``L1``, ``L2``) and flattens in
 traffic mode was unavailable for that level/policy; ``profile.warnings``
 printed above says why.
 
-.. GENERATED FROM PYTHON SOURCE LINES 355-361
+.. GENERATED FROM PYTHON SOURCE LINES 389-395
 
 Plot 3: aggregate read bandwidth scaling by core count
 -------------------------------------------------------
 
 The physical-core measurement also records intermediate powers of two, making
-cache and memory-bandwidth saturation visible instead of reporting only the
+cache-bandwidth saturation visible instead of reporting only the
 one-core and all-core endpoints.
 
-.. GENERATED FROM PYTHON SOURCE LINES 361-381
+.. GENERATED FROM PYTHON SOURCE LINES 395-415
 
 .. code-block:: Python
 
@@ -562,7 +595,7 @@ one-core and all-core endpoints.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 382-402
+.. GENERATED FROM PYTHON SOURCE LINES 416-432
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -572,20 +605,16 @@ One curve per cache level, taken from ``entry.read_scaling`` of the
 concurrent participants, i.e. physical cores actually running the read
 stream, from one up to the process-visible physical core count; the vertical
 axis is the **aggregate** effective read bandwidth of all those participants
-combined, each on its own disjoint working set of the size shown in the first
-figure.
+combined, each on its own disjoint working set.
 
-Read the *shape*, not only the endpoint. A curve that keeps following a
-straight line of slope one on this log axis means the level scales: each
-added core contributes roughly the same bandwidth, so the resource is
-private. A curve that bends and flattens marks **saturation**: past that
-participant count the shared resource (a shared last-level cache, the ring or
-mesh interconnect, the memory controllers) is the limit, and adding cores
-buys nothing. The knee is the practical parallelism budget for a kernel whose
-traffic lives at that level. A missing curve means no scaling series was
-recorded for that level.
+Read the *shape*, not only the endpoint. If bandwidth roughly doubles as
+core count doubles, each added core contributes similar bandwidth. A curve
+that flattens suggests **saturation**: adding cores yields little additional
+throughput, for example when they contend for a shared last-level cache or
+interconnect. A missing curve means no scaling series was recorded for that
+level.
 
-.. GENERATED FROM PYTHON SOURCE LINES 404-410
+.. GENERATED FROM PYTHON SOURCE LINES 434-440
 
 Plot 4: dependent-load latency by memory level
 ------------------------------------------------
@@ -594,7 +623,7 @@ Latency uses a randomized single-cycle pointer permutation built before
 timing. Every load determines the address of the next, preventing overlap;
 the plotted value is the median nanoseconds per dependent load.
 
-.. GENERATED FROM PYTHON SOURCE LINES 410-430
+.. GENERATED FROM PYTHON SOURCE LINES 440-460
 
 .. code-block:: Python
 
@@ -630,7 +659,7 @@ the plotted value is the median nanoseconds per dependent load.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 431-454
+.. GENERATED FROM PYTHON SOURCE LINES 461-484
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -656,7 +685,7 @@ one means concurrent traffic is slowing individual accesses down. A
 zero-height bar means no latency measurement was available for that
 level/policy.
 
-.. GENERATED FROM PYTHON SOURCE LINES 456-463
+.. GENERATED FROM PYTHON SOURCE LINES 486-493
 
 Plot 5: arithmetic throughput by element type and thread policy
 -------------------------------------------------------------------
@@ -666,7 +695,7 @@ so this measures arithmetic rather than memory traffic. Operations are
 divided by elapsed monotonic wall-clock time and medians are plotted; a fused
 multiply-add counts as two floating-point operations.
 
-.. GENERATED FROM PYTHON SOURCE LINES 463-486
+.. GENERATED FROM PYTHON SOURCE LINES 493-516
 
 .. code-block:: Python
 
@@ -705,7 +734,7 @@ multiply-add counts as two floating-point operations.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 487-512
+.. GENERATED FROM PYTHON SOURCE LINES 517-542
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -733,7 +762,7 @@ several times higher, and the ratio between the two bars shows how well
 arithmetic scales before shared front-end or power limits kick in. A missing
 bar means that element type was not measured for that policy.
 
-.. GENERATED FROM PYTHON SOURCE LINES 514-523
+.. GENERATED FROM PYTHON SOURCE LINES 544-553
 
 Plot 6: Roofline
 ----------------
@@ -745,7 +774,7 @@ their crossover arithmetic intensity. These are *derived* quantities that
 still link back to the exact compute and memory measurements they were
 computed from -- not an idealized hardware Roofline.
 
-.. GENERATED FROM PYTHON SOURCE LINES 523-555
+.. GENERATED FROM PYTHON SOURCE LINES 553-585
 
 .. code-block:: Python
 
@@ -793,7 +822,7 @@ computed from -- not an idealized hardware Roofline.
 
 
 
-.. GENERATED FROM PYTHON SOURCE LINES 556-586
+.. GENERATED FROM PYTHON SOURCE LINES 586-616
 
 How to read this figure
 ^^^^^^^^^^^^^^^^^^^^^^^
@@ -826,7 +855,7 @@ published hardware peaks, so a kernel plotted against these curves is
 compared to what this host actually delivered under this benchmark's access
 patterns.
 
-.. GENERATED FROM PYTHON SOURCE LINES 588-595
+.. GENERATED FROM PYTHON SOURCE LINES 618-625
 
 Serialization
 -------------
@@ -836,7 +865,7 @@ the whole profile (metadata, topology, memory, compute, roofline, and
 warnings), suitable for archiving alongside a run or feeding a future
 optimal-transport GEMM tile-placement cost model.
 
-.. GENERATED FROM PYTHON SOURCE LINES 595-600
+.. GENERATED FROM PYTHON SOURCE LINES 625-630
 
 .. code-block:: Python
 
@@ -855,7 +884,7 @@ optimal-transport GEMM tile-placement cost model.
 
 
     serialized profile keys: ['compute', 'memory', 'metadata', 'roofline', 'topology', 'warnings']
-    serialized JSON size: 16166 bytes
+    serialized JSON size: 17567 bytes
 
 
 
@@ -863,7 +892,7 @@ optimal-transport GEMM tile-placement cost model.
 
 .. rst-class:: sphx-glr-timing
 
-   **Total running time of the script:** (0 minutes 1.383 seconds)
+   **Total running time of the script:** (0 minutes 0.818 seconds)
 
 
 .. _sphx_glr_download_auto_examples_processor_plot_processor_performance.py:
