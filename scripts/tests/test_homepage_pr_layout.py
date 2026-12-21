@@ -333,6 +333,7 @@ class TestHomepagePrLayout(unittest.TestCase):
             ("onnxruntime", "microsoft/onnxruntime"),
             ("onnxruntime-genai", "microsoft/onnxruntime-genai"),
             ("onnxruntime-extensions", "microsoft/onnxruntime-extensions"),
+            ("data-cube", "xadupre/data-cube"),
             ("sglang", "sgl-project/sglang"),
             ("vllm.cpp", "localai-org/vllm.cpp"),
             ("scikit-learn", "scikit-learn/scikit-learn"),
