@@ -164,8 +164,10 @@
     function chart(canvas, data, unit, reference) {
       const includeReference = scale => {
         if (reference === undefined || !data.length || scale.options.min !== undefined) return;
-        scale.min = Number.isFinite(scale.min) ? Math.min(scale.min, reference) : reference;
-        scale.max = Number.isFinite(scale.max) ? Math.max(scale.max, reference) : reference;
+        const { min, max } = scale.getMinMax(false);
+        if (!Number.isFinite(min) || !Number.isFinite(max)) return;
+        scale.min = Math.min(min, reference) / 1.1;
+        scale.max = Math.max(max, reference) * 1.1;
       };
       const instance = new Chart(canvas, {
         type: "line",
