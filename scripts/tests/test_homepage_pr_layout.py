@@ -162,7 +162,8 @@ class TestHomepagePrLayout(unittest.TestCase):
             r'<div class="project-with-help">\s*<a\b[^>]* href="([^"]+)"[^>]*>.*?</a>\s*'
             r'<span class="project-help" tabindex="0" role="img" aria-label="About ([^"]+)" '
             r'aria-describedby="(?P<description_id>[\w-]+)">\?</span>\s*'
-            r'<span class="project-tooltip" role="tooltip" id="(?P=description_id)">'
+            r'<span class="project-tooltip(?: with-snapshot)?" role="tooltip" id="(?P=description_id)">'
+            r'\s*(?:<img class="tooltip-snapshot" src="https://raw\.githubusercontent\.com/[^"]+" alt="[^"]+" loading="lazy" />)?'
             r"([^<>]+)</span>\s*</div>",
             page,
             re.DOTALL,
@@ -207,6 +208,10 @@ class TestHomepagePrLayout(unittest.TestCase):
             ],
         )
         self.assertEqual(parser.links, [link for _, links in parser.navs for link in links])
+        extensions = (ROOT / "index.html").read_text(encoding="utf-8").split(
+            'id="extensions-title"', 1)[1].split("</section>", 1)[0]
+        self.assertEqual(extensions.count('class="project-tooltip with-snapshot"'), 3)
+        self.assertEqual(extensions.count('class="tooltip-snapshot"'), 3)
 
     def test_dashboard_banner_links_to_all_remaining_pages(self):
         parser = RepositoryLinksParser()
