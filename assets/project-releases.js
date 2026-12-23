@@ -50,7 +50,7 @@ async function loadProjectRelease(repository, versionCell, dateCell) {
       {signal: AbortSignal.timeout(12000)});
     if (response.status === 404) {
       setProjectLink(versionCell, releases, "No stable release");
-      return;
+      return -Infinity;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const {tag_name: tag, published_at: publishedAt} = await response.json();
@@ -64,10 +64,18 @@ async function loadProjectRelease(repository, versionCell, dateCell) {
     time.dateTime = published.toISOString().slice(0, 10);
     time.textContent = time.dateTime;
     dateCell.replaceChildren(time);
+    return published.getTime();
   } catch (error) {
     console.error(`Could not load the latest release for ${repository}:`, error);
     setProjectLink(versionCell, releases, "Release unavailable");
+    return -Infinity;
   }
+}
+
+function sortRowsByRelease(group, rows) {
+  rows
+    .sort((a, b) => b.published - a.published || a.index - b.index)
+    .forEach(({row}) => group.appendChild(row));
 }
 
 async function loadProjectBranchVersion(repository, file, cell) {
@@ -83,13 +91,22 @@ async function loadProjectBranchVersion(repository, file, cell) {
   }
 }
 
-for (const row of document.querySelectorAll("tbody tr")) {
+const releaseGroups = new Map();
+for (const [index, row] of [...document.querySelectorAll("tbody tr")].entries()) {
   const project = row.querySelector('th[scope="row"] a');
   if (!project) continue;
   const [, releaseCell, dateCell, branchCell] = row.cells;
   const repository = project.pathname.slice(1);
-  loadProjectRelease(repository, releaseCell, dateCell);
+  const release = loadProjectRelease(repository, releaseCell, dateCell)
+    .then(published => ({row, index, published}));
+  if (row.parentElement) {
+    if (!releaseGroups.has(row.parentElement)) releaseGroups.set(row.parentElement, []);
+    releaseGroups.get(row.parentElement).push(release);
+  }
   if (row.dataset.versionFile) {
     loadProjectBranchVersion(repository, row.dataset.versionFile, branchCell);
   }
+}
+for (const [group, releases] of releaseGroups) {
+  Promise.all(releases).then(rows => sortRowsByRelease(group, rows));
 }

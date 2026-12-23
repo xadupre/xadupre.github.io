@@ -139,3 +139,38 @@ test("distinguishes no stable release from an API error without hiding the branc
     assert.equal(errors.length, status === 404 ? 0 : 1);
   }
 });
+
+test("sorts each table group from the most recent release to the oldest", async () => {
+  const group = {
+    rows: [],
+    appendChild(row) {
+      this.rows = this.rows.filter(other => other !== row);
+      this.rows.push(row);
+    },
+  };
+  const responses = new Map();
+  const project = (repo, release) => {
+    const url = `https://api.github.com/repos/${repo}/releases/latest`;
+    responses.set(url, release ? Response.json(release) : new Response(null, {status: 404}));
+    const row = {
+      repo,
+      parentElement: group,
+      querySelector: () => ({pathname: `/${repo}`}),
+      cells: [null, cell(), cell(), {}],
+      dataset: {},
+    };
+    group.rows.push(row);
+    return row;
+  };
+  const rows = [
+    project("owner/none"),
+    project("owner/old", {tag_name: "v1", published_at: "2025-01-01T00:00:00Z"}),
+    project("owner/new", {tag_name: "v3", published_at: "2026-12-01T00:00:00Z"}),
+    project("owner/mid", {tag_name: "v2", published_at: "2026-06-01T00:00:00Z"}),
+  ];
+  dashboard(responses, rows);
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.deepEqual(group.rows.map(row => row.repo),
+    ["owner/new", "owner/mid", "owner/old", "owner/none"]);
+});
