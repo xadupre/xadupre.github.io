@@ -174,15 +174,13 @@ async function loadEnvironments(group) {
     status.replaceChildren(link);
   };
   try {
-    const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`,
-      {signal: AbortSignal.timeout(12000)});
-    if (response.status === 404) {
+    const {status: code, release} = await fetchLatestRelease(repository);
+    if (code === 404) {
       setStatus(releases, "No stable release");
       group.append(messageRow("No stable release."));
       return;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const {tag_name: tag, published_at: publishedAt, assets} = await response.json();
+    const {tag_name: tag, published_at: publishedAt, assets} = release;
     if (typeof tag !== "string" || !Array.isArray(assets)) throw new Error("Missing release tag or assets");
     const date = typeof publishedAt === "string" ? ` (${publishedAt.slice(0, 10)})` : "";
     setStatus(`${releases}/tag/${encodeURIComponent(tag)}`, `${tag}${date}`);

@@ -22,7 +22,8 @@ and may be unavailable when anonymous requests hit the rate limit.
   inline or external, and one or four requested threads.
 - **Project tracking:** [project releases](dashboard/project-releases.html) looks up
   the latest stable release tag, its publication date, and the declared default-branch
-  version (when available) for homepage projects and external libraries directly from GitHub.
+  version (when available) for homepage projects and external libraries directly from GitHub
+  (cached for one hour in the browser to stay under the GitHub API rate limit).
   [Release environments](dashboard/release-environments.html) lists the OS, architecture,
   minimum glibc/musl/macOS version and Python versions covered by the wheels and binaries
   attached to the latest release of each homepage project.

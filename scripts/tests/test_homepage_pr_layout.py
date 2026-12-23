@@ -267,7 +267,9 @@ class TestHomepagePrLayout(unittest.TestCase):
         dashboard.feed((ROOT / page).read_text(encoding="utf-8"))
         self.assertEqual(dashboard.links[0], ("../index.html", "\u2190 back to home"))
         self.assertEqual(dashboard.table_bodies[0][1], projects)
-        self.assertEqual(dashboard.scripts, ["../assets/project-releases.js"])
+        self.assertEqual(
+            dashboard.scripts, ["../assets/github-latest-release.js", "../assets/project-releases.js"]
+        )
         self.assertTrue((ROOT / "assets/project-releases.js").is_file())
 
     def test_release_environments_covers_homepage_projects(self):
@@ -289,9 +291,18 @@ class TestHomepagePrLayout(unittest.TestCase):
             re.findall(r'data-repository="([^"]+)"', source),
             [href.removeprefix("https://github.com/") for href, _ in projects],
         )
-        self.assertEqual(dashboard.scripts, ["../assets/release-environments.js"])
+        self.assertEqual(
+            dashboard.scripts, ["../assets/github-latest-release.js", "../assets/release-environments.js"]
+        )
         subprocess.run(
-            ["node", "--test", str(ROOT / "scripts/tests/release_environments.test.cjs")],
+            [
+                "node", "--test",
+                *(str(ROOT / "scripts/tests" / name) for name in (
+                    "github_latest_release.test.cjs",
+                    "project_releases.test.cjs",
+                    "release_environments.test.cjs",
+                )),
+            ],
             check=True, capture_output=True, text=True,
         )
 

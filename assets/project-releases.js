@@ -46,14 +46,12 @@ function setProjectLink(cell, url, text) {
 async function loadProjectRelease(repository, versionCell, dateCell) {
   const releases = `https://github.com/${repository}/releases`;
   try {
-    const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`,
-      {signal: AbortSignal.timeout(12000)});
-    if (response.status === 404) {
+    const {status, release} = await fetchLatestRelease(repository);
+    if (status === 404) {
       setProjectLink(versionCell, releases, "No stable release");
       return -Infinity;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const {tag_name: tag, published_at: publishedAt} = await response.json();
+    const {tag_name: tag, published_at: publishedAt} = release;
     const published = new Date(publishedAt ?? NaN);
     if (typeof tag !== "string" || !tag.trim() ||
         typeof publishedAt !== "string" || !Number.isFinite(published.getTime())) {
