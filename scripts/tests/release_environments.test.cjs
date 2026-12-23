@@ -5,6 +5,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../../assets/release-environments.js"), "utf8");
+const helper = fs.readFileSync(path.join(__dirname, "../../assets/github-latest-release.js"), "utf8");
 
 function dashboard(groups = [], responses = new Map()) {
   const errors = [];
@@ -20,6 +21,7 @@ function dashboard(groups = [], responses = new Map()) {
     },
     console: {error: (...args) => errors.push(args)},
   });
+  vm.runInContext(helper, context);
   vm.runInContext(source, context);
   return {context, errors};
 }
