@@ -1,6 +1,6 @@
 "use strict";
 
-const LATEST_RELEASE_CACHE_TTL = 60 * 60 * 1000;
+const LATEST_RELEASE_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 function releaseCache() {
   try {
