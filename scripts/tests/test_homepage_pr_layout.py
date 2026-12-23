@@ -1,4 +1,5 @@
 import re
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
@@ -268,6 +269,31 @@ class TestHomepagePrLayout(unittest.TestCase):
         self.assertEqual(dashboard.table_bodies[0][1], projects)
         self.assertEqual(dashboard.scripts, ["../assets/project-releases.js"])
         self.assertTrue((ROOT / "assets/project-releases.js").is_file())
+
+    def test_release_environments_covers_homepage_projects(self):
+        homepage = RepositoryLinksParser()
+        homepage.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+        projects = [
+            link for _, links in homepage.navs[:2]
+            for link in links if link[0].startswith("https://github.com/")
+        ]
+        overview = next(group for group in homepage.dashboard_groups if group["title"] == "Overview")
+        page = "dashboard/release-environments.html"
+        self.assertIn(page, [href for href, _ in overview["links"]])
+        source = (ROOT / page).read_text(encoding="utf-8")
+        dashboard = RepositoryLinksParser()
+        dashboard.feed(source)
+        self.assertEqual(dashboard.links[0], ("../index.html", "\u2190 back to home"))
+        self.assertEqual([links[0] for _, links in dashboard.table_bodies], projects)
+        self.assertEqual(
+            re.findall(r'data-repository="([^"]+)"', source),
+            [href.removeprefix("https://github.com/") for href, _ in projects],
+        )
+        self.assertEqual(dashboard.scripts, ["../assets/release-environments.js"])
+        subprocess.run(
+            ["node", "--test", str(ROOT / "scripts/tests/release_environments.test.cjs")],
+            check=True, capture_output=True, text=True,
+        )
 
     def test_project_releases_groups_external_projects_separately(self):
         page = (ROOT / "dashboard/project-releases.html").read_text(encoding="utf-8")

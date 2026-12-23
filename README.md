@@ -23,6 +23,9 @@ and may be unavailable when anonymous requests hit the rate limit.
 - **Project tracking:** [project releases](dashboard/project-releases.html) looks up
   the latest stable release tag, its publication date, and the declared default-branch
   version (when available) for homepage projects and external libraries directly from GitHub.
+  [Release environments](dashboard/release-environments.html) lists the OS, architecture,
+  minimum glibc/musl/macOS version and Python versions covered by the wheels and binaries
+  attached to the latest release of each homepage project.
   Other dashboards cover [PyPI downloads](dashboard/pypi-downloads.html),
   [GitHub release downloads](dashboard/github-release-downloads.html),
   [VS Code extension downloads](dashboard/vscode-downloads.html),
