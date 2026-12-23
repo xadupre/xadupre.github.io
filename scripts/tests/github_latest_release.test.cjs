@@ -42,11 +42,11 @@ function release(tag) {
   });
 }
 
-test("reuses the cached release for an hour and keeps only the needed fields", async () => {
+test("reuses the cached release for a day and keeps only the needed fields", async () => {
   const storage = new MemoryStorage();
   const {context, requests} = helper(storage, [release("0.2.16"), release("0.2.17")]);
   const first = await context.fetchLatestRelease("xadupre/onnx-light");
-  context.now = 59 * 60 * 1000;
+  context.now = 23 * 60 * 60 * 1000;
   const second = await context.fetchLatestRelease("xadupre/onnx-light");
   assert.equal(requests.length, 1);
   assert.equal(second.release.tag_name, "0.2.16");
@@ -56,7 +56,7 @@ test("reuses the cached release for an hour and keeps only the needed fields", a
     assets: [{name: "a.whl", browser_download_url: "https://e.test/a.whl"}],
   });
   assert.equal(first.status, 200);
-  context.now = 61 * 60 * 1000;
+  context.now = 25 * 60 * 60 * 1000;
   assert.equal((await context.fetchLatestRelease("xadupre/onnx-light")).release.tag_name, "0.2.17");
   assert.equal(requests.length, 2);
 });
@@ -69,7 +69,7 @@ test("caches missing releases and falls back to stale entries when rate limited"
     new Response(null, {status: 403}),
   ]);
   assert.equal((await context.fetchLatestRelease("xadupre/onnx-light")).status, 404);
-  context.now = 2 * 60 * 60 * 1000;
+  context.now = 48 * 60 * 60 * 1000;
   assert.equal((await context.fetchLatestRelease("xadupre/onnx-light")).status, 404);
   storage.items.clear();
   await assert.rejects(context.fetchLatestRelease("xadupre/onnx-light"), /HTTP 403/);
