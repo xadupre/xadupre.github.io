@@ -25,7 +25,7 @@ The table below summarizes the mapping:
      - Tests
      - CI Workflows
    * - Core / Builder
-     - ``yobx/xbuilder/``, ``yobx/builder/onnxlight/``, ``yobx/xshape/``, ``yobx/container/``, ``yobx/helpers/``, ``yobx/reference/``
+     - ``yobx/builder/onnxlight/``, ``yobx/container/``, ``yobx/helpers/``, ``yobx/reference/``
      - ``unittests/`` (excluding library sub-directories)
      - ``core_tests.yml``
    * - scikit-learn (and xgboost, lightgbm, perpetual)
@@ -35,7 +35,7 @@ The table below summarizes the mapping:
    * - PyTorch / Transformers
      - ``yobx/torch/``
      - ``unittests/torch/``
-     - ``torch_tests.yml``, ``ci_transformers_dev.yml``, ``ci_transformers_releases.yml``
+     - ``ci_torch_python.yml``, ``ci_transformers_releases.yml``
    * - TensorFlow
      - ``yobx/tensorflow/``
      - ``unittests/tensorflow/``
@@ -67,19 +67,22 @@ checks that run on every push:
    * - ``pyrefly.yml``
      - Experimental type-analysis with ``pyrefly``.
 
+Direct Python dependencies are pinned in the ``pip install`` commands of
+each workflow. The scikit-learn compatibility jobs then reinstall their three
+compatibility packages at the versions given by their matrix.
+
 Core / Builder
 ==============
 
 The core of the library lives in several tightly-coupled sub-packages:
 
-* ``yobx/xbuilder/`` — :class:`GraphBuilder <yobx.xbuilder.GraphBuilder>`,
-  the main API for constructing and optimizing ONNX graphs.
-  See :ref:`l-design-graph-builder` for a full description.
-* ``yobx/builder/onnxlight/`` — native graph builder bridge that exposes the
+* ``yobx/builder/onnxlight/`` — :class:`OnnxLightGraphBuilder <yobx.builder.onnxlight.OnnxLightGraphBuilder>`,
+  the main API for constructing and optimizing ONNX graphs. It exposes the
   published ``onnx-light`` ``GraphGraph`` optimizer through
-  :class:`~yobx.xbuilder.OptimizationOptions`.
-* ``yobx/xshape/`` — symbolic shape-expression system used internally by
-  ``GraphBuilder``.
+  :class:`~yobx.builder.onnxlight.OnnxLightOptimizationOptions`.
+  See :ref:`l-design-graph-builder` for a full description.
+* ``onnx_light.onnx_core.shape_inference`` — native symbolic shape inference
+  used directly by ``GraphBuilder`` and model inspection helpers.
   See :ref:`l-design-shape`.
 * ``yobx/builder/`` — lightweight builder helpers and the native onnx-light
   bridge. The former Spox and onnxscript bridges are no longer supported
@@ -102,24 +105,21 @@ that can be set to control test execution and enable extra diagnostic output.
 Native wheel installation
 -------------------------
 
-The shared ``install-onnx-light`` action reads the ``onnx-light`` requirement
-from ``pyproject.toml`` and downloads the full GitHub release wheel for its
-minimum version. Updating that dependency updates CI's selected release without
-editing workflow version numbers. The installer retains a ``--version`` override
-for explicit release testing. Its ``--check-installed`` option validates the
-installed distribution against the same project requirement after other
-dependencies are installed.
+The shared ``install-onnx-light`` action downloads the full GitHub release wheel
+of the pinned ``onnx-light`` version.
+The installer retains a ``--version`` override for explicit release testing.
+Its ``--check-installed`` option validates the installed distribution against
+the minimum project requirement after other dependencies are installed.
 
 ONNX Runtime compatibility
 --------------------------
 
-Conversion defaults track the latest opset exposed by ``onnx-light``, which can
-be newer than the opset or IR version supported by ONNX Runtime. Execution tests
-and runnable examples therefore request an explicit runtime-compatible opset
+Converters default to opset 28, which is supported by ONNX Runtime 1.32.
+Execution tests and runnable examples request an explicit runtime-compatible opset
 (opset 26 with IR version 13 for ONNX Runtime 1.31.1, the minimum required
 version). The runtime evaluator and shared parity tests use these versions.
 Tests covering older operators retain their explicit versions.
-Default-selection tests separately check the latest opset without passing
+Default-selection tests separately check the default opset without passing
 those models to ONNX Runtime.
 The same explicit version is needed in shared tracing helpers and in tests
 that execute through ``InputObserver.check_discrepancies`` or
