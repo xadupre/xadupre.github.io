@@ -47,7 +47,7 @@ def includes_commit(repository: str, target: str, build: dict) -> bool:
 
 
 def ensure_pages_build(
-    repository: str, branch: str, *, attempts: int = 90, interval: float = 10
+    repository: str, branch: str, *, attempts: int = 150, interval: float = 10
 ) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise ValueError(f"Invalid repository: {repository!r}")
